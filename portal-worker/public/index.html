@@ -188,16 +188,17 @@ function timeline(a){
     if(e.options){opts='<div class="opts">'+e.options.map(o=>{const ch=e.reply&&e.reply.choice===o.id;
       return `<div class="opt ${ch?'chosen':''}"><span><b>${esc(o.label)}</b>${o.rec?' <span class="chip c-scheduled">Recommended</span>':''}<small>${esc(o.sub)}</small></span><span>${o.price!=null?'<b>'+money(o.price)+'</b>':''}${ch?' ✓ chosen':''}</span></div>`}).join('')+'</div>';
       if(!e.reply)opts+=`<div class="demo">Test: simulate the owner's click (owners use the link in their email)<div class="row">${e.options.map(o=>`<button class="btn sm" data-ev="${e.id}" data-pick="${o.id}">${e.quote?'Owner approves ':'Owner picks '}${esc(o.label.split(' ·')[0])}</button>`).join('')}</div></div>`;
-      else opts+=`<div class="meta">Owner replied ${fmtT(e.reply.t)}</div>`}
+      else opts+=`<div class="meta">Owner replied ${fmtT(e.reply.t)}${e.reply.signer?' \u00b7 signed by '+esc(e.reply.signer):''}</div>`}
     return `<li><span class="dot ${k[0]}">${k[1]}</span><div class="ev"><div class="h"><b>${esc(e.title)}</b><span>${fmtT(e.t)}</span></div>${e.to?`<div class="meta">${e.kind==='out'?'To: '+esc(e.to):''}</div>`:''}${e.body?`<pre>${esc(e.body)}</pre>`:''}${quoteBox(e)}${opts}</div></li>`}).join('')+'</ul>';
 }
-function quoteBox(e){if(!e.quote)return '';return `<div class="opts" style="margin-top:10px"><div class="opt" style="display:block"><b>Quote</b><table style="margin-top:6px"><tbody>${e.quote.items.map(i=>`<tr><td>${esc(i.d)}</td><td class="r">${money(i.a)}</td></tr>`).join('')}<tr><td><b>Total</b></td><td class="r"><b>${money(e.quote.total)}</b></td></tr></tbody></table>${e.quote.valid?`<small>Valid through ${fmtY(e.quote.valid)}</small>`:''}${e.reply?'<div style="margin-top:6px"><span class="chip c-available">Approved</span></div>':''}</div></div>`}
+function quoteBox(e){if(!e.quote)return '';return `<div class="opts" style="margin-top:10px"><div class="opt" style="display:block"><b>Quote</b><table style="margin-top:6px"><tbody>${e.quote.items.map(i=>`<tr><td>${esc(i.d)}</td><td class="r">${money(i.a)}</td></tr>`).join('')}<tr><td><b>Total</b></td><td class="r"><b>${money(e.quote.total)}</b></td></tr></tbody></table>${e.quote.valid?`<small>Valid through ${fmtY(e.quote.valid)}</small>`:''}${e.reply?'<div style="margin-top:6px"><span class="chip c-available">Approved</span>'+(e.reply.signer?' <small>Signed by <b>'+esc(e.reply.signer)+'</b> \u00b7 '+fmtT(e.reply.t)+'</small>':'')+'</div>':''}</div></div>`}
 function applyReply(a,e){
   const o=e.options.find(x=>x.id===e.reply.choice);if(!o)return;
-  const sched=!!e.dates;
+  const sched=!!e.dates,sg=e.reply.signer;
   if(sched){a.status='scheduled';a.next=e.dates[o.id];if(e.quote)a.cost=e.quote.total}
-  const inb={id:nid(),t:e.reply.t||Date.now(),kind:'in',title:sched?(e.quote?'Owner approved the quote ('+money(e.quote.total)+') · '+o.label:'Owner chose '+o.label):'Owner approved '+o.label,
-    body:sched?'Window confirmed: '+o.sub+(e.quote?'\nApproved quote: '+money(e.quote.total):''):'Approved at '+money(o.price)+'. Proceed with the order.'};
+  const stamp=sg?'\nSigned electronically by '+sg+' on '+new Date(e.reply.t).toLocaleString('en-US',{dateStyle:'medium',timeStyle:'medium'})+(e.reply.ip?' · IP '+e.reply.ip:'')+(e.reply.hash?' · ref '+e.id+'-'+e.reply.hash.slice(0,12):''):'';
+  const inb={id:nid(),t:e.reply.t||Date.now(),kind:'in',title:(sched?(e.quote?'Owner approved the quote ('+money(e.quote.total)+') · '+o.label:'Owner chose '+o.label):'Owner approved '+o.label)+(sg?' · signed by '+sg:''),
+    body:(sched?'Window confirmed: '+o.sub+(e.quote?'\nApproved quote: '+money(e.quote.total):''):'Approved at '+money(o.price)+'. Proceed with the order.')+stamp};
   a.ev.push(inb);e.applied=1;saveEv(a,inb);saveEv(a,e);
 }
 function applyAll(){let ch=false;S.ac.forEach(a=>a.ev.slice().forEach(e=>{if(e.options&&e.reply&&!e.applied){applyReply(a,e);ch=true}}));if(ch)save();return ch}

@@ -8,6 +8,10 @@ through ontheriseventures@gmail.com with the Gmail API.
 - Owners approve quotes and options through signed one-click links at `/r/...` that need no login.
   The link opens a confirm page, and only the button press records the approval, so email link
   scanners cannot approve by accident.
+- Approvals are typed-name e-signatures: the owner types their full name, ticks a consent box, and the
+  portal records the name, timestamp, IP address, browser and a fingerprint of exactly what was approved.
+  Both you and the owner get an emailed receipt. Have a lawyer review the consent wording before you
+  rely on it for large jobs.
 - Recipients always come from the owner email stored for that tail number. The page cannot send to
   arbitrary addresses. Sends are capped at 30 per hour.
 

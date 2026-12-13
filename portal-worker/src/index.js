@@ -61,8 +61,17 @@ async function sign(env, id, opt) {
   return b64urlBytes(new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(id + '.' + opt)))).slice(0, 32);
 }
 const ctEq = (a, b) => { if (a.length !== b.length) return false; let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i); return r === 0; };
-const page = (title, inner, status = 200) => new Response(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)}</title><style>body{margin:0;background:#f4f5f7;font:16px/1.5 system-ui,sans-serif;color:#14202e}main{max-width:520px;margin:6vh auto;padding:0 16px}.c{background:#fff;border:1px solid #dde2e8;border-radius:14px;padding:24px}h1{font-size:21px;margin:0 0 8px}table{width:100%;border-collapse:collapse;margin:12px 0}td{padding:6px 0;border-bottom:1px solid #eef0f3}td:last-child{text-align:right}button{width:100%;background:#d9822b;border:0;border-radius:10px;padding:13px;font-size:16px;font-weight:700;cursor:pointer;color:#1b1206;margin-top:12px}.m{color:#5d6b7b;font-size:14px}</style></head><body><main><div class="c">${inner}</div><p class="m">On The Rise Ventures</p></main></body></html>`,
+const page = (title, inner, status = 200) => new Response(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)}</title><style>body{margin:0;background:#f4f5f7;font:16px/1.5 system-ui,sans-serif;color:#14202e}main{max-width:520px;margin:6vh auto;padding:0 16px}.c{background:#fff;border:1px solid #dde2e8;border-radius:14px;padding:24px}h1{font-size:21px;margin:0 0 8px}table{width:100%;border-collapse:collapse;margin:12px 0}td{padding:6px 0;border-bottom:1px solid #eef0f3}td:last-child{text-align:right}input[type=text],input:not([type]){width:100%;box-sizing:border-box;padding:12px;font-size:18px;border:1px solid #dde2e8;border-radius:10px}.l{display:block;font-weight:600;margin:14px 0 6px}.k{display:flex;gap:10px;align-items:flex-start;font-size:13.5px;color:#5d6b7b;margin-top:12px}.k input{margin-top:3px}.e{color:#b3392f;margin:10px 0 0}.sig{font:italic 30px 'Snell Roundhand','Brush Script MT',cursive;border-bottom:1px solid #14202e;display:inline-block;padding:0 10px 2px;margin:4px 0}button{width:100%;background:#d9822b;border:0;border-radius:10px;padding:13px;font-size:16px;font-weight:700;cursor:pointer;color:#1b1206;margin-top:12px}.m{color:#5d6b7b;font-size:14px}</style></head><body><main><div class="c">${inner}</div><p class="m">On The Rise Ventures</p></main></body></html>`,
   { status, headers: { 'content-type': 'text/html;charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'" } });
+
+const sha256 = async t => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(t)))).map(x => x.toString(16).padStart(2, '0')).join('');
+const etTime = t => new Date(t).toLocaleString('en-US', { timeZone: 'America/New_York', dateStyle: 'medium', timeStyle: 'long' });
+const CONSENT = 'By typing my name and selecting "Sign and approve", I approve this and authorize the work described. I agree that my typed name is my electronic signature and has the same effect as a handwritten signature.';
+
+function receiptText(row, id, d, o, q) {
+  const r = d.reply;
+  return `Electronic approval receipt\n\nAircraft: ${row.tail}\nItem: ${d.title || ''}\nSelection: ${o.label}${o.sub ? ' (' + o.sub + ')' : ''}\n${q ? 'Approved quote total: ' + money(q.total) + '\n' : ''}\nSigned by: ${r.signer} (typed electronic signature)\nDate and time: ${etTime(r.t)} (${new Date(r.t).toISOString()} UTC)\nIP address: ${r.ip || 'unknown'}\nReference: ${id}-${(r.hash || '').slice(0, 12)}\n`;
+}
 
 async function replyRoute(req, env, url) {
   const bad = () => page('Link not valid', '<h1>This link is not valid</h1><p>It may have been copied incompletely. Please reply to the email instead.</p>', 404);
@@ -73,18 +82,30 @@ async function replyRoute(req, env, url) {
   const row = await env.DB.prepare('SELECT tail,data FROM events WHERE id=?').bind(id).first(); if (!row) return bad();
   const d = JSON.parse(row.data), o = (d.options || []).find(x => x.id === opt); if (!o) return bad();
   const q = d.quote && d.quote.total > 0 ? d.quote : null;
-  const chosen = d.reply && (d.options || []).find(x => x.id === d.reply.choice);
-  if (d.reply) return page('Already recorded', `<h1>Already recorded</h1><p>We already have your answer for <b>${esc(row.tail)}</b>: <b>${esc(chosen ? chosen.label : '')}</b>. Nothing more to do.</p>`);
-  if (req.method === 'POST') {
-    d.reply = { choice: opt, t: Date.now(), via: 'link' };
-    const r = await env.DB.prepare('UPDATE events SET data=? WHERE id=? AND data=?').bind(JSON.stringify(d), id, row.data).run();
-    if (r.meta && r.meta.changes === 1) {
-      try { await gmailSend(env, env.NOTIFY_EMAIL || env.FROM_EMAIL, 'Owner replied: ' + row.tail, `${row.tail}: the owner chose ${o.label}${o.sub ? ' (' + o.sub + ')' : ''}${q ? ' and approved the quote of ' + money(q.total) : ''}.\n\nOpen the portal to see it in the timeline.`); } catch (e) { /* the reply is saved; the notice is best effort */ }
-    }
-    return page('Thank you', `<h1>Thank you</h1><p>Your approval for <b>${esc(row.tail)}</b> has been recorded. We will confirm shortly.</p>`);
+  if (d.reply) {
+    const chosen = (d.options || []).find(x => x.id === d.reply.choice), r = d.reply;
+    return page('Already recorded', `<h1>Already recorded</h1><p>We already have your answer for <b>${esc(row.tail)}</b>: <b>${esc(chosen ? chosen.label : '')}</b>${r.signer ? `, signed by <b>${esc(r.signer)}</b> on ${esc(etTime(r.t))}` : ''}. Nothing more to do.</p>`);
   }
-  const items = q ? '<table>' + (q.items || []).map(i => `<tr><td>${esc(i.d)}</td><td>${money(i.a)}</td></tr>`).join('') + `<tr><td><b>Quote total</b></td><td><b>${money(q.total)}</b></td></tr></table>` + (q.valid ? `<p class="m">Quote valid through ${esc(q.valid)}.</p>` : '') : '';
-  return page('Confirm', `<h1>${esc(row.tail)}: ${q ? 'approve quote' : 'confirm choice'}</h1><p>${esc(d.title || '')}</p>${items}<p><b>${esc(o.label)}</b>${o.sub ? '<br>' + esc(o.sub) : ''}${o.price != null && !q ? '<br>' + money(o.price) : ''}</p><form method="post"><button type="submit">${q ? 'Approve quote and this window' : 'Confirm this choice'}</button></form>`);
+  const summary = (q ? '<table>' + (q.items || []).map(i => `<tr><td>${esc(i.d)}</td><td>${money(i.a)}</td></tr>`).join('') + `<tr><td><b>Quote total</b></td><td><b>${money(q.total)}</b></td></tr></table>` + (q.valid ? `<p class="m">Quote valid through ${esc(q.valid)}.</p>` : '') : '') +
+    `<p><b>${esc(o.label)}</b>${o.sub ? '<br>' + esc(o.sub) : ''}${o.price != null && !q ? '<br>' + money(o.price) : ''}</p>`;
+  const form = (err, val) => `<h1>${esc(row.tail)}: ${q ? 'approve quote' : 'confirm choice'}</h1><p>${esc(d.title || '')}</p>${summary}
+<form method="post"><label class="l" for="signer">Type your full name to sign</label><input id="signer" name="signer" required minlength="2" maxlength="100" autocomplete="name" value="${esc(val || '')}">
+<label class="k"><input type="checkbox" name="agree" value="yes" required> <span>${esc(CONSENT)}</span></label>${err ? `<p class="e">${esc(err)}</p>` : ''}
+<button type="submit">Sign and approve</button></form><p class="m">The date, time and your IP address are recorded with your signature, and a receipt is emailed to you.</p>`;
+  if (req.method === 'GET') return page('Sign and approve', form());
+  let f; try { f = await req.formData(); } catch { return page('Sign and approve', form('Please try again.'), 400); }
+  const signer = String(f.get('signer') || '').replace(/\s+/g, ' ').trim();
+  if (signer.length < 2 || signer.length > 100) return page('Sign and approve', form('Please type your full name.', signer), 400);
+  if (f.get('agree') !== 'yes') return page('Sign and approve', form('Please tick the box to agree.', signer), 400);
+  const t = Date.now();
+  d.reply = { choice: opt, t, via: 'link', signer, agreed: true, ip: req.headers.get('CF-Connecting-IP') || null, ua: String(req.headers.get('User-Agent') || '').slice(0, 200),
+    hash: await sha256(JSON.stringify({ id, tail: row.tail, title: d.title || '', option: { id: o.id, label: o.label, sub: o.sub || '', price: o.price == null ? null : o.price }, quote: q, consent: CONSENT })) };
+  const r = await env.DB.prepare('UPDATE events SET data=? WHERE id=? AND data=?').bind(JSON.stringify(d), id, row.data).run();
+  if (!(r.meta && r.meta.changes === 1)) return page('Already recorded', '<h1>Already recorded</h1><p>We already have an answer for this. Nothing more to do.</p>');
+  const rec = receiptText(row, id, d, o, q);
+  try { await gmailSend(env, env.NOTIFY_EMAIL || env.FROM_EMAIL, 'Owner approved: ' + row.tail + ' (signed by ' + signer + ')', rec + '\nOpen the portal to see it in the timeline.'); } catch (e) { /* saved; notice is best effort */ }
+  if (d.to) { try { await gmailSend(env, d.to, 'Receipt: your approval for ' + row.tail, rec + '\nKeep this email for your records. Reply to it if anything looks wrong.'); } catch (e) { /* best effort */ } }
+  return page('Signed', `<h1>Signed and approved</h1><p>Thank you. Your approval for <b>${esc(row.tail)}</b> is recorded.</p><p class="sig">${esc(signer)}</p><p class="m">Signed ${esc(etTime(t))}<br>Reference ${esc(id)}-${esc(d.reply.hash.slice(0, 12))}<br>A receipt has been emailed to you.</p>`);
 }
 
 export default {
