@@ -179,6 +179,7 @@ function render(){
   document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>compose(b.dataset.a));
   $('#edit').onclick=editAc;bindExtra();
   document.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>pick(b.dataset.ev,b.dataset.pick));
+  document.querySelectorAll('[data-auth]').forEach(b=>b.onclick=()=>makeAuth(b.dataset.auth,b));
 }
 function timeline(a){
   if(!a.ev.length)return '<div class="empty">No messages yet for this aircraft.<br>Use the buttons above to notify the owner.</div>';
@@ -189,8 +190,19 @@ function timeline(a){
       return `<div class="opt ${ch?'chosen':''}"><span><b>${esc(o.label)}</b>${o.rec?' <span class="chip c-scheduled">Recommended</span>':''}<small>${esc(o.sub)}</small></span><span>${o.price!=null?'<b>'+money(o.price)+'</b>':''}${ch?' ✓ chosen':''}</span></div>`}).join('')+'</div>';
       if(!e.reply)opts+=`<div class="demo">Test: simulate the owner's click (owners use the link in their email)<div class="row">${e.options.map(o=>`<button class="btn sm" data-ev="${e.id}" data-pick="${o.id}">${e.quote?'Owner approves ':'Owner picks '}${esc(o.label.split(' ·')[0])}</button>`).join('')}</div></div>`;
       else opts+=`<div class="meta">Owner replied ${fmtT(e.reply.t)}${e.reply.signer?' \u00b7 signed by '+esc(e.reply.signer):''}</div>`}
-    return `<li><span class="dot ${k[0]}">${k[1]}</span><div class="ev"><div class="h"><b>${esc(e.title)}</b><span>${fmtT(e.t)}</span></div>${e.to?`<div class="meta">${e.kind==='out'?'To: '+esc(e.to):''}</div>`:''}${e.body?`<pre>${esc(e.body)}</pre>`:''}${quoteBox(e)}${opts}</div></li>`}).join('')+'</ul>';
+    return `<li><span class="dot ${k[0]}">${k[1]}</span><div class="ev"><div class="h"><b>${esc(e.title)}</b><span>${fmtT(e.t)}</span></div>${e.to?`<div class="meta">${e.kind==='out'?'To: '+esc(e.to):''}</div>`:''}${e.body?`<pre>${esc(e.body)}</pre>`:''}${quoteBox(e)}${fileLine(e)}${authBox(e)}${opts}</div></li>`}).join('')+'</ul>';
 }
+function authBox(e){
+  if(!e.quote||!e.reply||!e.reply.signer)return '';
+  if(e.authorization)return `<div class="meta" style="margin-top:8px"><span class="chip c-available">Work order authorization created</span> ${esc(e.authorization.number)} \u00b7 ${fmtT(e.authorization.t)} \u00b7 <a href="${esc(e.authorization.drive.url)}" target="_blank" rel="noopener">open in Drive</a></div>`;
+  return `<div style="margin-top:10px"><button class="btn pri sm" data-auth="${e.id}">Create work order authorization</button><div class="meta2">Builds a PDF from the signed quote and files it in this aircraft's Drive folder.</div></div>`}
+async function makeAuth(id,btn){
+  const a=cur(),e=a.ev.find(x=>x.id===id);btn.disabled=true;btn.textContent='Creating\u2026';
+  try{const r=await api('/api/authorization',{method:'POST',body:JSON.stringify({eventId:id})});e.authorization=r.authorization;
+    render();
+    toast(r.existing?'Authorization already existed':'Authorization created and filed in Drive')}
+  catch(er){btn.disabled=false;btn.textContent='Create work order authorization';toast(er.message)}}
+function fileLine(e){if(!e.attachment)return '';return `<div class="meta" style="margin-top:8px">\u{1F4CE} ${esc(e.attachment)} attached \u00b7 `+(e.drive?`<a href="${esc(e.drive.url)}" target="_blank" rel="noopener">filed in Drive (${esc(e.tail||'')}folder)</a>`:`<span style="color:#b3392f">not filed in Drive: ${esc(e.driveError||'unknown error')}</span>`)+'</div>'}
 function quoteBox(e){if(!e.quote)return '';return `<div class="opts" style="margin-top:10px"><div class="opt" style="display:block"><b>Quote</b><table style="margin-top:6px"><tbody>${e.quote.items.map(i=>`<tr><td>${esc(i.d)}</td><td class="r">${money(i.a)}</td></tr>`).join('')}<tr><td><b>Total</b></td><td class="r"><b>${money(e.quote.total)}</b></td></tr></tbody></table>${e.quote.valid?`<small>Valid through ${fmtY(e.quote.valid)}</small>`:''}${e.reply?'<div style="margin-top:6px"><span class="chip c-available">Approved</span>'+(e.reply.signer?' <small>Signed by <b>'+esc(e.reply.signer)+'</b> \u00b7 '+fmtT(e.reply.t)+'</small>':'')+'</div>':''}</div></div>`}
 function applyReply(a,e){
   const o=e.options.find(x=>x.id===e.reply.choice);if(!o)return;
@@ -205,7 +217,7 @@ function applyAll(){let ch=false;S.ac.forEach(a=>a.ev.slice().forEach(e=>{if(e.o
 function pick(id,opt){const a=cur(),e=a.ev.find(x=>x.id===id);e.reply={choice:opt,t:Date.now()};applyReply(a,e);save();render();toast('Owner reply logged')}
 async function refresh(){try{const st=await api('/api/state');let ch=false;
   st.events.forEach(r=>{const a=S.ac.find(x=>x.tail===r.tail);if(!a)return;const d=JSON.parse(r.data),mine=a.ev.find(x=>x.id===r.id);
-    if(!mine){a.ev.push(Object.assign({id:r.id,t:r.t},d));ch=true}else if(d.reply&&!mine.reply){mine.reply=d.reply;ch=true}});
+    if(!mine){a.ev.push(Object.assign({id:r.id,t:r.t},d));ch=true}else if(d.reply&&!mine.reply){mine.reply=d.reply;ch=true}if(d.authorization&&!mine.authorization){mine.authorization=d.authorization;ch=true}});
   S.ac.forEach(a=>a.ev.sort((x,y)=>x.t-y.t));if(applyAll()||ch)render()}catch(e){}}
 async function boot(){
   let st;try{st=await api('/api/state')}catch(e){document.body.insertAdjacentHTML('afterbegin','<div class="empty">Could not load the portal: '+esc(e.message)+'</div>');return}
@@ -249,6 +261,7 @@ tr.lk{cursor:pointer}tr.lk:hover{background:var(--soft)}
 .dashwrap{padding:14px 20px 40px;display:grid;gap:14px}
 @media(max-width:820px){.dashwrap{padding:12px}}
 .dh{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.dh h2{margin:0;font-size:20px}
+tfoot td{border-top:2px solid var(--line)}
 .segs{display:flex;gap:4px;flex-wrap:wrap}.seg{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:6px 12px;cursor:pointer;font-weight:600}
 .seg.on{background:var(--navy);color:#fff;border-color:var(--navy)}@media(prefers-color-scheme:dark){.seg.on{color:#0b1218}}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
@@ -261,12 +274,14 @@ tr.lk{cursor:pointer}tr.lk:hover{background:var(--soft)}
 const QS=['2026-Q1','2026-Q2','2026-Q3','2026-Q4'];
 const CATS=['Inspection','Repair','AOG','Avionics','Engine','Interior / paint','Owner request','Other'];
 const qOf=d=>{const x=new Date(d+'T12:00:00');return x.getFullYear()+'-Q'+(Math.floor(x.getMonth()/3)+1)};
-const qLbl=q=>q.replace('-',' ');
+const qLbl=q=>q==='YEAR'?'Full year 2026':q.replace('-',' ');
 const money2=n=>(n<0?'−':'')+money(Math.abs(n));
 const fmtY=s=>new Date(s+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
 const pct=(x,b)=>b?Math.round(x/b*100):0;
 function spend(a,q){let act=0,com=0;(a.wo||[]).forEach(w=>{if(qOf(w.date)!==q)return;if(w.status==='open')com+=+w.cost||0;else act+=+w.cost||0});
   const b=a.budget&&a.budget[q];return {act,com,bud:(b===undefined||b===null||b==='')?null:+b}}
+function spendYear(a){let act=0,com=0,bud=null;QS.forEach(q=>{const x=spend(a,q);act+=x.act;com+=x.com;if(x.bud!=null)bud=(bud||0)+x.bud});return {act,com,bud}}
+const spendQ=(a,q)=>q==='YEAR'?spendYear(a):spend(a,q);
 function health(sp){if(sp.bud==null)return(sp.act+sp.com)>0?['No budget','c-wait']:['—',''];const p=(sp.act+sp.com)/sp.bud;return p>1?['Over budget','c-maint']:p>=.8?['Watch','c-wait']:['On track','c-available']}
 function bar(sp){const used=sp.act+sp.com,sc=Math.max(sp.bud||0,used,1),w=v=>(v/sc*100).toFixed(1)+'%';
   return `<div class="bar ${sp.bud!=null&&used>sp.bud?'over':''}"><i class="a" style="width:${w(sp.act)}"></i><i class="c" style="width:${w(sp.com)}"></i>${sp.bud?`<u style="left:${w(sp.bud)}"></u>`:''}</div>`}
@@ -291,21 +306,21 @@ function woTab(a){
 }
 function budTab(a){
   return `<h3>Quarterly budget vs spend · 2026</h3><div class="tw"><table><thead><tr><th>Quarter</th><th>Budget</th><th>Spent</th><th>Committed</th><th>Remaining</th><th>Used</th></tr></thead><tbody>${QS.map(q=>{const sp=spend(a,q),u=sp.act+sp.com,h=health(sp);
-  return `<tr><td>${qLbl(q)}</td><td><input class="bin" type="number" min="0" step="500" data-bq="${q}" value="${sp.bud==null?'':sp.bud}" placeholder="Set budget"></td><td>${money(sp.act)}</td><td>${money(sp.com)}</td><td>${sp.bud==null?'—':money2(sp.bud-u)}</td><td style="min-width:150px">${bar(sp)}<small>${sp.bud?pct(u,sp.bud)+'% · ':''}${h[0]}</small></td></tr>`}).join('')}</tbody></table></div><div class="meta2">Spent = closed work orders. Committed = open work orders at their expected cost. Each work order counts in the quarter of its date.</div>`;
+  return `<tr><td>${qLbl(q)}</td><td><input class="bin" type="number" min="0" step="500" data-bq="${q}" value="${sp.bud==null?'':sp.bud}" placeholder="Set budget"></td><td>${money(sp.act)}</td><td>${money(sp.com)}</td><td>${sp.bud==null?'—':money2(sp.bud-u)}</td><td style="min-width:150px">${bar(sp)}<small>${sp.bud?pct(u,sp.bud)+'% · ':''}${h[0]}</small></td></tr>`}).join('')}</tbody>${(()=>{const sp=spendYear(a),u=sp.act+sp.com,h=health(sp);return `<tfoot><tr><td><b>Full year 2026</b></td><td><b>${sp.bud==null?'—':money(sp.bud)}</b></td><td><b>${money(sp.act)}</b></td><td><b>${money(sp.com)}</b></td><td><b>${sp.bud==null?'—':money2(sp.bud-u)}</b></td><td style="min-width:150px">${bar(sp)}<small>${sp.bud?pct(u,sp.bud)+'% · ':''}${h[0]}</small></td></tr></tfoot>`})()}</table></div><div class="meta2">Spent = closed work orders. Committed = open work orders at their expected cost. Each work order counts in the quarter of its date.</div>`;
 }
 function renderDash(){
-  const q=S.q,rows=S.ac.map(a=>({a,sp:spend(a,q)})).sort((x,y)=>{const f=r=>r.sp.bud?(r.sp.act+r.sp.com)/r.sp.bud:-1;return f(y)-f(x)});
+  const q=S.q,rows=S.ac.map(a=>({a,sp:spendQ(a,q)})).sort((x,y)=>{const f=r=>r.sp.bud?(r.sp.act+r.sp.com)/r.sp.bud:-1;return f(y)-f(x)});
   const tot=sps=>sps.reduce((t,s)=>({bud:t.bud+(s.bud||0),act:t.act+s.act,com:t.com+s.com}),{bud:0,act:0,com:0});
   const T=tot(rows.map(r=>r.sp)),used=T.act+T.com;
   const flag=rows.filter(r=>['Over budget','Watch','No budget'].includes(health(r.sp)[0])).length;
   const kp=[['Budget',money(T.bud)],['Spent',money(T.act)],['Committed (open)',money(T.com)],['Remaining',money2(T.bud-used)],['Budget used',T.bud?pct(used,T.bud)+'%':'—'],['Need attention',flag]];
-  const tr=QS.map(x=>({x,t:tot(S.ac.map(a=>spend(a,x)))}));
-  $('#dashwrap').innerHTML=`<div class="dh"><h2>Spend vs budget · ${qLbl(q)}</h2><div class="segs">${QS.map(x=>`<button class="seg ${x===q?'on':''}" data-q="${x}">${qLbl(x)}</button>`).join('')}</div></div>
+  const tr=[...QS,'YEAR'].map(x=>({x,t:tot(S.ac.map(a=>spendQ(a,x)))}));
+  $('#dashwrap').innerHTML=`<div class="dh"><h2>Spend vs budget · ${qLbl(q)}</h2><div class="segs">${[...QS,'YEAR'].map(x=>`<button class="seg ${x===q?'on':''}" data-q="${x}">${x==='YEAR'?'Full year':qLbl(x)}</button>`).join('')}</div></div>
   <div class="kpis">${kp.map(k=>`<div class="kpi"><b>${k[1]}</b><span>${k[0]}</span></div>`).join('')}</div>
   <div class="panel pad"><h3>By aircraft · sorted by % of budget used</h3><div class="tw"><table><thead><tr><th>Aircraft</th><th class="r">Budget</th><th class="r">Spent</th><th class="r">Committed</th><th class="r">Remaining</th><th>Used</th><th>Status</th><th>Last update</th></tr></thead><tbody>${rows.map(r=>{const sp=r.sp,u=sp.act+sp.com,h=health(sp);
     return `<tr class="lk" data-open="${r.a.tail}"><td><b>${r.a.tail}</b><br><small>${esc(r.a.type)} · ${esc(r.a.owner)}</small></td><td class="r">${sp.bud==null?'—':money(sp.bud)}</td><td class="r">${money(sp.act)}</td><td class="r">${money(sp.com)}</td><td class="r">${sp.bud==null?'—':money2(sp.bud-u)}</td><td style="min-width:150px">${bar(sp)}<small>${sp.bud?pct(u,sp.bud)+'%':''}</small></td><td>${h[1]?`<span class="chip ${h[1]}">${h[0]}</span>`:h[0]}</td><td class="${isStale(r.a)?'stale':''}">${lastTxt(r.a)}</td></tr>`}).join('')}</tbody></table></div>
   <div class="leg"><span><i></i>Spent</span><span><i class="h"></i>Committed (open work orders)</span><span><i class="m"></i>Budget line</span></div></div>
-  <div class="panel pad"><h3>Fleet total by quarter</h3>${tr.map(o=>`<div class="tr"><b>${qLbl(o.x)}</b>${bar(o.t)}<span>${money(o.t.act+o.t.com)} of ${o.t.bud?money(o.t.bud):'—'}</span></div>`).join('')}</div>
+  <div class="panel pad"><h3>Fleet total by quarter and full year</h3>${tr.map(o=>`<div class="tr"><b>${qLbl(o.x)}</b>${bar(o.t)}<span>${money(o.t.act+o.t.com)} of ${o.t.bud?money(o.t.bud):'—'}</span></div>`).join('')}</div>
   <div class="meta2">Click an aircraft to open its budget. Last update = time since your last email to the owner; orange means in maintenance with no update for 2+ days. Sample budgets and work orders for the demo.</div>`;
 }
 function addWo(){
@@ -414,11 +429,12 @@ function compose(type){
     if(type==='sched')ev.body=hello+'Maintenance is needed on '+a.tail+'. '+st.desc+'\n\nWhich window works best for you?'+sign;
     if(type==='upd'){ev.title='Update – '+st.prog+(st.cost!==''&&a.cost!=null&&+st.cost!==+a.cost?' · cost '+(st.cost>a.cost?'up':'down'):'');if(st.cost!==''){a.cost=+st.cost;syncWo(a)}}
     if(type==='ret'){closeWo(a,st.cost);a.status='available';a.cost=null;ev.title='Returned to service'}
+    if(ev.quote)ev.desc=st.desc;
     ev.id=nid();
-    let r;try{r=await api('/api/send',{method:'POST',body:JSON.stringify({tail:a.tail,subject:sub,body:b.body,eventId:ev.id,event:JSON.parse(JSON.stringify({title:ev.title,body:ev.body,options:ev.options,dates:ev.dates,quote:ev.quote}))})})}
+    let r;try{r=await api('/api/send',{method:'POST',body:JSON.stringify({tail:a.tail,subject:sub,body:b.body,eventId:ev.id,event:JSON.parse(JSON.stringify({title:ev.title,body:ev.body,desc:ev.quote?st.desc:undefined,options:ev.options,dates:ev.dates,quote:ev.quote}))})})}
     catch(e){Object.keys(a).forEach(k=>delete a[k]);Object.assign(a,JSON.parse(snap));return fail('Not sent: '+e.message)}
-    ev.t=r.t;ev.gmailId=r.id;
-    log(a,ev);close();toast('Email sent to '+a.owner.split(' ')[0]+' and logged');
+    ev.t=r.t;ev.gmailId=r.id;if(r.attachment){ev.attachment=r.attachment;ev.drive=r.drive;ev.driveError=r.driveError;if(r.quote)ev.quote=r.quote}
+    log(a,ev);close();toast(r.attachment?(r.drive?'Quote PDF emailed to '+a.owner.split(' ')[0]+' and filed in Drive':'Emailed with the quote PDF, but Drive filing failed'):'Email sent to '+a.owner.split(' ')[0]+' and logged');
   }
   function close(){$('#ov').classList.remove('on')}
   $('#ov').onclick=e=>{if(e.target.id==='ov')close()};

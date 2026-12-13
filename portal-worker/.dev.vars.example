@@ -6,3 +6,5 @@ GOOGLE_REFRESH_TOKEN=x
 REPLY_SECRET=dev-only-secret
 GMAIL_API_BASE=http://localhost:8799
 GOOGLE_TOKEN_URL=http://localhost:8799/token
+DRIVE_API_BASE=http://localhost:8799/drive/v3
+DRIVE_UPLOAD_BASE=http://localhost:8799/upload/drive/v3

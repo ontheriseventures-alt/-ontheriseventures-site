@@ -1,4 +1,6 @@
 // Owner communications portal API. Every /api/* call needs a valid Cloudflare Access login.
+import { buildQuotePdf, buildAuthorizationPdf } from './pdf.js';
+import { fileToDrive } from './drive.js';
 const enc = new TextEncoder(), dec = new TextDecoder();
 const MAX_SENDS_PER_HOUR = 30;
 
@@ -33,22 +35,30 @@ async function verifyAccess(req, env) {
   return pay;
 }
 
-function mime(fromName, fromEmail, to, subject, body) {
+function mime(fromName, fromEmail, to, subject, body, attach) {
   const clean = s => String(s).replace(/[\r\n"<>]+/g, ' ').trim();
   const lines = b64(body.replace(/\r?\n/g, '\r\n')).match(/.{1,76}/g) || [''];
-  return ['From: ' + clean(fromName) + ' <' + clean(fromEmail) + '>', 'To: ' + clean(to), 'Subject: =?UTF-8?B?' + b64(clean(subject)) + '?=',
-    'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', ...lines].join('\r\n');
+  const head = ['From: ' + clean(fromName) + ' <' + clean(fromEmail) + '>', 'To: ' + clean(to), 'Subject: =?UTF-8?B?' + b64(clean(subject)) + '?=', 'MIME-Version: 1.0'];
+  if (!attach) return [...head, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', ...lines].join('\r\n');
+  const bd = 'otrv_' + crypto.randomUUID().replace(/-/g, ''), fn = clean(attach.name).replace(/[^\w .,()$-]/g, '_');
+  return [...head, `Content-Type: multipart/mixed; boundary="${bd}"`, '',
+    `--${bd}`, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', ...lines,
+    `--${bd}`, `Content-Type: ${attach.type}; name="${fn}"`, 'Content-Transfer-Encoding: base64', `Content-Disposition: attachment; filename="${fn}"`, '', ...(u8ToB64(attach.bytes).match(/.{1,76}/g) || []),
+    `--${bd}--`, ''].join('\r\n');
 }
-async function gmailSend(env, to, subject, body) {
+// One Google access token serves both Gmail and Drive (the refresh token carries both scopes).
+async function googleToken(env) {
   const tokenUrl = dev(env) && env.GOOGLE_TOKEN_URL ? env.GOOGLE_TOKEN_URL : 'https://oauth2.googleapis.com/token';
-  const apiBase = dev(env) && env.GMAIL_API_BASE ? env.GMAIL_API_BASE : 'https://gmail.googleapis.com';
   if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || !env.GOOGLE_REFRESH_TOKEN) throw new Error('Gmail is not connected yet (missing secrets).');
   const tr = await fetch(tokenUrl, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, refresh_token: env.GOOGLE_REFRESH_TOKEN, grant_type: 'refresh_token' }) });
   if (!tr.ok) throw new Error('Google sign-in failed (' + tr.status + '). The refresh token may have been revoked.');
-  const { access_token } = await tr.json();
-  const raw = b64url(mime(env.FROM_NAME || 'On The Rise Ventures', env.FROM_EMAIL, to, subject, body));
-  const r = await fetch(apiBase + '/gmail/v1/users/me/messages/send', { method: 'POST', headers: { authorization: 'Bearer ' + access_token, 'content-type': 'application/json' }, body: JSON.stringify({ raw }) });
+  return (await tr.json()).access_token;
+}
+async function gmailSend(env, token, to, subject, body, attach) {
+  const apiBase = dev(env) && env.GMAIL_API_BASE ? env.GMAIL_API_BASE : 'https://gmail.googleapis.com';
+  const raw = b64url(mime(env.FROM_NAME || 'On The Rise Ventures', env.FROM_EMAIL, to, subject, body, attach));
+  const r = await fetch(apiBase + '/gmail/v1/users/me/messages/send', { method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: JSON.stringify({ raw }) });
   if (!r.ok) throw new Error('Gmail refused the message (' + r.status + ').');
   return (await r.json()).id;
 }
@@ -103,8 +113,9 @@ async function replyRoute(req, env, url) {
   const r = await env.DB.prepare('UPDATE events SET data=? WHERE id=? AND data=?').bind(JSON.stringify(d), id, row.data).run();
   if (!(r.meta && r.meta.changes === 1)) return page('Already recorded', '<h1>Already recorded</h1><p>We already have an answer for this. Nothing more to do.</p>');
   const rec = receiptText(row, id, d, o, q);
-  try { await gmailSend(env, env.NOTIFY_EMAIL || env.FROM_EMAIL, 'Owner approved: ' + row.tail + ' (signed by ' + signer + ')', rec + '\nOpen the portal to see it in the timeline.'); } catch (e) { /* saved; notice is best effort */ }
-  if (d.to) { try { await gmailSend(env, d.to, 'Receipt: your approval for ' + row.tail, rec + '\nKeep this email for your records. Reply to it if anything looks wrong.'); } catch (e) { /* best effort */ } }
+  let gt = null; try { gt = await googleToken(env); } catch (e) { /* receipts are best effort */ }
+  if (gt) try { await gmailSend(env, gt, env.NOTIFY_EMAIL || env.FROM_EMAIL, 'Owner approved: ' + row.tail + ' (signed by ' + signer + ')', rec + '\nOpen the portal to see it in the timeline.'); } catch (e) { /* saved; notice is best effort */ }
+  if (gt && d.to) { try { await gmailSend(env, gt, d.to, 'Receipt: your approval for ' + row.tail, rec + '\nKeep this email for your records. Reply to it if anything looks wrong.'); } catch (e) { /* best effort */ } }
   return page('Signed', `<h1>Signed and approved</h1><p>Thank you. Your approval for <b>${esc(row.tail)}</b> is recorded.</p><p class="sig">${esc(signer)}</p><p class="m">Signed ${esc(etTime(t))}<br>Reference ${esc(id)}-${esc(d.reply.hash.slice(0, 12))}<br>A receipt has been emailed to you.</p>`);
 }
 
@@ -135,6 +146,8 @@ export default {
       const txt = await req.text(); if (txt.length > 6e4) return fail('Too large', 413);
       let o; try { o = JSON.parse(txt); } catch { return fail('Bad JSON'); }
       if (!o || typeof o.tail !== 'string' || o.tail.length > 20 || typeof o.t !== 'number' || typeof o.data !== 'object') return fail('Bad event');
+      const prev = await db.prepare('SELECT data FROM events WHERE id=?').bind(m[1]).first();
+      if (prev) { try { const pd = JSON.parse(prev.data); if (pd.authorization && !o.data.authorization) o.data.authorization = pd.authorization; } catch {} } // never lose the authorization record
       await db.prepare('INSERT INTO events(id,tail,t,data) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET tail=excluded.tail,t=excluded.t,data=excluded.data').bind(m[1], o.tail, o.t, JSON.stringify(o.data)).run();
       return json({ ok: true });
     }
@@ -160,10 +173,52 @@ export default {
         }
         body += '\n\nOne-click approval (no login needed):\n\n' + links.join('\n\n');
       }
-      let id; try { id = await gmailSend(env, to, o.subject, body); } catch (e) { return fail(e.message, 502); }
-      if (withOpts) await db.prepare('INSERT OR IGNORE INTO events(id,tail,t,data) VALUES(?,?,?,?)').bind(o.eventId, o.tail, now, JSON.stringify(Object.assign({}, ev, { kind: 'out', title: ev.title || o.subject, to }))).run();
+      // Quote: build the PDF here from the quote data (never trust a file from the browser), attach it, and file a copy in Drive.
+      let pdf = null, quote = null;
+      if (ev && ev.quote) {
+        const qi = ev.quote.items;
+        if (!Array.isArray(qi) || !qi.length || qi.length > 8 || qi.some(i => !i || typeof i.d !== 'string' || i.d.length > 200 || typeof i.a !== 'number' || !isFinite(i.a) || i.a < 0 || i.a > 1e7)) return fail('Bad quote');
+        const items = qi.map(i => ({ d: i.d, a: Math.round(i.a * 100) / 100 })), total = Math.round(items.reduce((t, i) => t + i.a, 0) * 100) / 100;
+        const valid = /^\d{4}-\d{2}-\d{2}$/.test(ev.quote.valid || '') ? ev.quote.valid : '';
+        quote = { items, total, valid };
+        const day = new Date(now).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+        const fmtDay = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', dateStyle: 'long' });
+        const bytes = buildQuotePdf({ tail: o.tail, owner: ac.owner, date: fmtDay(day), valid: valid && fmtDay(valid), description: String(ev.desc || '').slice(0, 4000), items, total,
+          fmt: n => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), windows: withOpts ? ev.options.slice(0, 5).map(op => String(op.label).slice(0, 40) + (op.sub ? ': ' + String(op.sub).slice(0, 120) : '')) : [] });
+        pdf = { name: `${o.tail} Quote ${day} ($${total.toFixed(2)}).pdf`, bytes, type: 'application/pdf' };
+        body += '\n\nYour quote is attached as a PDF.';
+      }
+      let token, id;
+      try { token = await googleToken(env); id = await gmailSend(env, token, to, o.subject, body, pdf); } catch (e) { return fail(e.message, 502); }
+      // The email is out. Filing in Drive is best effort: a Drive problem must not hide that the owner was emailed.
+      let drive = null, driveError = null;
+      if (pdf) { try { drive = await fileToDrive(env, token, o.tail, pdf.name, pdf.bytes); } catch (e) { driveError = e.message; } }
+      const extra = pdf ? { quote, attachment: pdf.name, drive, driveError } : {};
+      if (withOpts) await db.prepare('INSERT OR IGNORE INTO events(id,tail,t,data) VALUES(?,?,?,?)').bind(o.eventId, o.tail, now, JSON.stringify(Object.assign({}, ev, extra, { kind: 'out', title: ev.title || o.subject, to }))).run();
       await db.prepare('INSERT INTO sends(t,tail,to_email,gmail_id) VALUES(?,?,?,?)').bind(now, o.tail, to, id).run();
-      return json({ ok: true, id, t: now, to });
+      return json({ ok: true, id, t: now, to, quote, attachment: pdf ? pdf.name : null, drive, driveError });
+    }
+    if (req.method === 'POST' && p === '/api/authorization') {
+      let o; try { o = await req.json(); } catch { return fail('Bad JSON'); }
+      if (!o || !/^[A-Za-z0-9_-]{3,40}$/.test(o.eventId || '')) return fail('Bad event id');
+      const row = await db.prepare('SELECT id,tail,t,data FROM events WHERE id=?').bind(o.eventId).first(); if (!row) return fail('Quote not found', 404);
+      const d = JSON.parse(row.data);
+      if (!d.quote || !d.reply || !d.reply.signer || !d.reply.choice) return fail('The owner has not signed an approval for this quote yet.', 409);
+      if (d.authorization) return json({ ok: true, authorization: d.authorization, existing: true });
+      const dd = await db.prepare('SELECT data FROM doc WHERE id=1').first();
+      const ac = dd && (JSON.parse(dd.data).ac || []).find(a => a.tail === row.tail);
+      const opt = (d.options || []).find(x => x.id === d.reply.choice), r = d.reply, now = Date.now();
+      const day = new Date(now).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }), number = 'WOA-' + row.tail + '-' + day.replace(/-/g, '') + '-' + o.eventId.replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toUpperCase();
+      const bytes = buildAuthorizationPdf({ number, tail: row.tail, owner: ac && ac.owner, date: new Date(day + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', dateStyle: 'long' }),
+        window: opt ? opt.label + (opt.sub ? ': ' + opt.sub : '') : '', description: String(d.desc || '').slice(0, 4000), items: d.quote.items, total: d.quote.total,
+        fmt: n => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), signer: r.signer,
+        signLines: ['Signed electronically by ' + r.signer + ' on ' + etTime(r.t), 'IP address: ' + (r.ip || 'unknown'), 'Approval reference: ' + o.eventId + '-' + String(r.hash || '').slice(0, 12), 'The typed name is the owner\'s electronic signature.'] });
+      const name = `${row.tail} Work Order Authorization ${day}.pdf`;
+      let drive; try { drive = await fileToDrive(env, await googleToken(env), row.tail, name, bytes); } catch (e) { return fail('Could not file it in Drive: ' + e.message, 502); }
+      d.authorization = { t: now, number, name, drive, by: who.email };
+      const up = await db.prepare('UPDATE events SET data=? WHERE id=? AND data=?').bind(JSON.stringify(d), o.eventId, row.data).run();
+      if (!(up.meta && up.meta.changes === 1)) return fail('That quote changed while the authorization was being created. Reload and check Drive before trying again.', 409);
+      return json({ ok: true, authorization: d.authorization });
     }
     return fail('Not found', 404);
   }

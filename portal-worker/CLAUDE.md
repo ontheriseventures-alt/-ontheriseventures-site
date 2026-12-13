@@ -17,7 +17,10 @@ from ontheriseventures@gmail.com, all tracked in one place. Owners can approve q
   replies), a `sends` table (rate limit: 30/hour).
 - Email: Gmail API `messages.send` with an OAuth refresh token (secrets). Recipient is always read server-side from
   the stored owner email for the tail number.
-- `dev/mock-gmail.js` + `.dev.vars.example`: local end-to-end testing without Google or Cloudflare login.
+- `src/pdf.js`: dependency-free PDF writer. `buildQuotePdf` (attached to the schedule-maintenance email) and `buildAuthorizationPdf`
+  (work order authorization, created by a button once the owner has signed). Templates are lists of blocks in `renderPdf`.
+- `src/drive.js`: files PDFs to Google Drive under `<root>/<TAIL>/`; folder ids cached in D1 table `drive_folders`. Drive failure never blocks the email.
+- `dev/mock-gmail.js` + `.dev.vars.example`: local end-to-end testing without Google or Cloudflare login (fake token, Gmail and Drive).
 
 ## Status (as of 2026-12-13)
 Built and tested locally end to end (send, quote, approve link, e-signature, receipts, persistence, fail-closed
@@ -33,7 +36,12 @@ iframes a localStorage-only copy (`/experimenting/app.html`). The PIN is client-
 2. Real test: send a quote to michael.scola@me.com, open the link in a private window, sign, check the timeline.
 3. Then open a PR changing the site nav link "Experimenting" (Other dropdown on every page) to
    https://portal.ontheriseventures.com and remove `/experimenting.html` and `/experimenting/`.
-4. Ideas he asked about or implied: owner login view (owners see their own aircraft history, work orders,
+4. Added 2026-12-13, tested only against the local mock (NOT against real Gmail or Drive): quote PDF attachment + Drive filing,
+   work order authorization button, full-year budget view. The OAuth refresh token must include a Drive scope (see README, "Quote PDFs and Google Drive")
+   and the D1 schema must be re-applied for `drive_folders`. First real send is the real test of the multipart email and Drive upload.
+   Michael hasn't said whether he wants the portal-created `OTRV Aircraft` folder or an existing Drive/Shared Drive folder: ask.
+   The authorization layout is a placeholder; he will supply the real template later.
+5. Ideas he asked about or implied: owner login view (owners see their own aircraft history, work orders,
    invoices, budget; email sign-in links), invoice and quote PDFs stored in Google Drive, 2027 budget quarters,
    an "add aircraft" form, more than one owner per aircraft.
 
