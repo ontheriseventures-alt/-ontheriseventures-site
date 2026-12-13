@@ -111,13 +111,18 @@ export function buildQuotePdf(q) {
   return renderPdf({ title: 'MAINTENANCE QUOTE', tail: q.tail, footer: q.tail + ' quote', blocks });
 }
 
-// Work order authorization, created after the owner has signed the quote. Placeholder layout: swap the blocks to change the template.
+// Work order authorization. Two kinds: signed by the owner (button after they approve a quote), or auto-approved under the no-approval limit.
+// Placeholder layout: swap the blocks to change the template.
 export function buildAuthorizationPdf(a) {
-  const blocks = [{ t: 'meta', rows: [['Authorization no.', a.number], ['Aircraft', a.tail], ['Owner', a.owner || ''], ['Date issued', a.date], ['Approved window', a.window || 'Not specified']] },
+  const blocks = [{ t: 'meta', rows: [['Authorization no.', a.number], ['Aircraft', a.tail], ['Owner', a.owner || ''], ['Date issued', a.date], [a.noApproval ? 'Planned work' : 'Approved window', a.window || 'Not specified']] },
     { t: 'h', text: 'Work authorized' }, { t: 'p', text: a.description || '' },
-    { t: 'h', text: 'Approved quote' }, { t: 'items', items: a.items, total: a.total, fmt: a.fmt, totalLabel: 'Authorized not-to-exceed total' },
-    { t: 'p', text: 'Work is limited to the scope above. Any change that would raise the total needs the owner\'s approval before the work is done.', small: true },
-    { t: 'h', text: 'Owner authorization' }, { t: 'sig', name: a.signer, lines: a.signLines },
-    { t: 'h', text: 'Shop use' }, { t: 'blank', rows: ['Work order no.', 'Assigned technician', 'Work started', 'Work completed'] }];
+    { t: 'h', text: a.noApproval ? 'Authorized work' : 'Approved quote' }, { t: 'items', items: a.items, total: a.total, fmt: a.fmt, totalLabel: 'Authorized not-to-exceed total' },
+    { t: 'p', text: 'Work is limited to the scope above. Any change that would raise the total needs the owner\'s approval before the work is done.', small: true }];
+  if (a.noApproval) {
+    blocks.push({ t: 'h', text: 'Auto-approved' },
+      { t: 'p', text: `Auto-approved: this work is under ${a.fmt(a.limit).replace(/\.00$/, '')}, so it does not require owner approval. The owner was notified by email when this authorization was issued, and may approve it but is not required to.` },
+      { t: 'p', text: 'Issued by On The Rise Ventures' + (a.issuedBy ? ' (' + a.issuedBy + ')' : '') + ' on ' + a.date + '.', small: true });
+  } else blocks.push({ t: 'h', text: 'Owner authorization' }, { t: 'sig', name: a.signer, lines: a.signLines });
+  blocks.push({ t: 'h', text: 'Shop use' }, { t: 'blank', rows: ['Work order no.', 'Assigned technician', 'Work started', 'Work completed'] });
   return renderPdf({ title: 'WORK ORDER AUTHORIZATION', tail: a.tail, footer: a.tail + ' work order authorization ' + a.number, blocks });
 }

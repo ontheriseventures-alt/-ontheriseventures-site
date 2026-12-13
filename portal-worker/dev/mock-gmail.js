@@ -9,7 +9,7 @@ http.createServer((q,r)=>{const c=[];q.on('data',d=>c.push(d));q.on('end',()=>{c
  if(u.pathname==='/drive/v3/files'&&q.method==='GET'){const s=u.searchParams.get('q')||'',name=(s.match(/name='((?:\\.|[^'])*)'/)||[])[1],par=(s.match(/'([^']+)' in parents/)||[])[1];
    return json(r,{files:folders.filter(f=>f.name===name&&f.parent===par).map(f=>({id:f.id}))})}
  if(u.pathname==='/drive/v3/files'&&q.method==='POST'){const j=JSON.parse(b),id='fld'+(++n);folders.push({id,name:j.name,parent:(j.parents||['root'])[0]});return json(r,{id})}
- if(u.pathname==='/upload/drive/v3/files'){const meta=JSON.parse(b.split('\r\n\r\n')[1].split('\r\n--')[0]),i=buf.indexOf('%PDF'),e=buf.lastIndexOf('\r\n--otrv'),id='file'+(++n);
-   const par=folders.find(f=>f.id===meta.parents[0]);fs.writeFileSync('/tmp/drive-files/'+id+'.pdf',buf.subarray(i,e));files.push({id,name:meta.name,folder:par&&par.name});
+ if(u.pathname==='/upload/drive/v3/files'){const hdrEnd=buf.indexOf('\r\n\r\n'),meta=JSON.parse(buf.subarray(hdrEnd+4,buf.indexOf('\r\n--otrv',hdrEnd)).toString()),i=buf.indexOf('\r\n\r\n',buf.indexOf('\r\n--otrv',hdrEnd))+4,e=buf.lastIndexOf('\r\n--otrv'),id='file'+(++n);
+   const par=folders.find(f=>f.id===meta.parents[0]);fs.writeFileSync('/tmp/drive-files/'+id+'-'+meta.name.replace(/[^\w.-]/g,'_'),buf.subarray(i,e));files.push({id,name:meta.name,folder:par&&par.name});
    fs.writeFileSync('/tmp/drive-files/index.json',JSON.stringify({folders,files},null,1));return json(r,{id,name:meta.name,webViewLink:'https://drive.google.com/file/d/'+id+'/view'})}
  r.statusCode=404;r.end()})}).listen(8799);

@@ -8,7 +8,7 @@ const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, header
 const fail = (m, s = 400) => json({ error: m }, s);
 const u8ToB64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
 const b64 = str => u8ToB64(enc.encode(str));
-const b64url = str => b64(str).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const b64url = str => b64(str).replace(/[+/=]/g, c => (c === '+' ? '-' : c === '/' ? '_' : ''));
 const fromB64url = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
 const dev = env => env.ENVIRONMENT === 'dev';
 
@@ -35,16 +35,19 @@ async function verifyAccess(req, env) {
   return pay;
 }
 
-function mime(fromName, fromEmail, to, subject, body, attach) {
+function mime(fromName, fromEmail, to, subject, body, atts) {
   const clean = s => String(s).replace(/[\r\n"<>]+/g, ' ').trim();
   const lines = b64(body.replace(/\r?\n/g, '\r\n')).match(/.{1,76}/g) || [''];
   const head = ['From: ' + clean(fromName) + ' <' + clean(fromEmail) + '>', 'To: ' + clean(to), 'Subject: =?UTF-8?B?' + b64(clean(subject)) + '?=', 'MIME-Version: 1.0'];
-  if (!attach) return [...head, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', ...lines].join('\r\n');
-  const bd = 'otrv_' + crypto.randomUUID().replace(/-/g, ''), fn = clean(attach.name).replace(/[^\w .,()$-]/g, '_');
+  if (!atts || !atts.length) return [...head, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', ...lines].join('\r\n');
+  const bd = 'otrv_' + crypto.randomUUID().replace(/-/g, '');
+  const parts = [];
+  for (const att of atts) {
+    const fn = clean(att.name).replace(/[^\w .,()$-]/g, '_');
+    parts.push(`--${bd}`, `Content-Type: ${att.type}; name="${fn}"`, 'Content-Transfer-Encoding: base64', `Content-Disposition: attachment; filename="${fn}"`, '', ...(u8ToB64(att.bytes).match(/.{1,76}/g) || []));
+  }
   return [...head, `Content-Type: multipart/mixed; boundary="${bd}"`, '',
-    `--${bd}`, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', ...lines,
-    `--${bd}`, `Content-Type: ${attach.type}; name="${fn}"`, 'Content-Transfer-Encoding: base64', `Content-Disposition: attachment; filename="${fn}"`, '', ...(u8ToB64(attach.bytes).match(/.{1,76}/g) || []),
-    `--${bd}--`, ''].join('\r\n');
+    `--${bd}`, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', ...lines, ...parts, `--${bd}--`, ''].join('\r\n');
 }
 // One Google access token serves both Gmail and Drive (the refresh token carries both scopes).
 async function googleToken(env) {
@@ -57,10 +60,34 @@ async function googleToken(env) {
 }
 async function gmailSend(env, token, to, subject, body, attach) {
   const apiBase = dev(env) && env.GMAIL_API_BASE ? env.GMAIL_API_BASE : 'https://gmail.googleapis.com';
-  const raw = b64url(mime(env.FROM_NAME || 'On The Rise Ventures', env.FROM_EMAIL, to, subject, body, attach));
+  const raw = b64url(mime(env.FROM_NAME || 'On The Rise Ventures', env.SENDER_EMAIL || env.FROM_EMAIL, to, subject, body, attach));
   const r = await fetch(apiBase + '/gmail/v1/users/me/messages/send', { method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: JSON.stringify({ raw }) });
   if (!r.ok) throw new Error('Gmail refused the message (' + r.status + ').');
   return (await r.json()).id;
+}
+
+// Work at or above this amount needs the owner's signed approval. Below it, an authorization can go out as a notice. Set AUTH_WITHOUT_APPROVAL_LIMIT to change it.
+const authLimit = env => { const n = Number(env.AUTH_WITHOUT_APPROVAL_LIMIT); return n > 0 ? n : 5000; };
+
+// Files the admin uploads (vendor quotes, supporting detail). The type comes from the extension, and the first bytes must match it.
+const FILE_TYPES = { pdf: ['application/pdf', '%PDF'], png: ['image/png', '\x89PNG'], jpg: ['image/jpeg', '\xff\xd8\xff'], jpeg: ['image/jpeg', '\xff\xd8\xff'],
+  docx: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'PK\x03\x04'], xlsx: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'PK\x03\x04'],
+  doc: ['application/msword', '\xd0\xcf\x11\xe0'], xls: ['application/vnd.ms-excel', '\xd0\xcf\x11\xe0'] };
+const MAX_FILES = 5, MAX_FILE = 6e6, MAX_TOTAL = 8e6;
+function readAttachments(list) {
+  if (list == null) return [];
+  if (!Array.isArray(list) || list.length > MAX_FILES) throw new Error('Attach up to ' + MAX_FILES + ' files.');
+  let total = 0;
+  return list.map(f => {
+    const name = String(f && f.name || '').split(/[\\/]/).pop().replace(/[\u0000-\u001f"<>:*?|]/g, '_').trim().slice(-100), ext = (name.split('.').pop() || '').toLowerCase();
+    const kind = FILE_TYPES[ext]; if (!name || !kind) throw new Error('"' + (name || 'file') + '" is not a type that can be attached (PDF, image, Word or Excel).');
+    let bytes; try { bytes = Uint8Array.from(atob(String(f.data || '')), c => c.charCodeAt(0)); } catch { throw new Error('Could not read "' + name + '".'); }
+    if (!bytes.length) throw new Error('"' + name + '" is empty.');
+    if (bytes.length > MAX_FILE) throw new Error('"' + name + '" is over 6 MB.');
+    if (String.fromCharCode(...bytes.subarray(0, kind[1].length)) !== kind[1]) throw new Error('"' + name + '" is not really a ' + ext.toUpperCase() + ' file.');
+    if ((total += bytes.length) > MAX_TOTAL) throw new Error('Attachments are over 8 MB in total.');
+    return { name, bytes, type: kind[0] };
+  });
 }
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -80,7 +107,7 @@ const CONSENT = 'By typing my name and selecting "Sign and approve", I approve t
 
 function receiptText(row, id, d, o, q) {
   const r = d.reply;
-  return `Electronic approval receipt\n\nAircraft: ${row.tail}\nItem: ${d.title || ''}\nSelection: ${o.label}${o.sub ? ' (' + o.sub + ')' : ''}\n${q ? 'Approved quote total: ' + money(q.total) + '\n' : ''}\nSigned by: ${r.signer} (typed electronic signature)\nDate and time: ${etTime(r.t)} (${new Date(r.t).toISOString()} UTC)\nIP address: ${r.ip || 'unknown'}\nReference: ${id}-${(r.hash || '').slice(0, 12)}\n`;
+  return `Electronic approval receipt\n\nAircraft: ${row.tail}\nItem: ${d.title || ''}\nSelection: ${o.label}${o.sub ? ' (' + o.sub + ')' : ''}\n${q ? (d.authorization && d.authorization.noApproval ? 'Authorized total (auto-approved under ' + money(d.authorization.limit) + '): ' : 'Approved quote total: ') + money(q.total) + '\n' : ''}\nSigned by: ${r.signer} (typed electronic signature)\nDate and time: ${etTime(r.t)} (${new Date(r.t).toISOString()} UTC)\nIP address: ${r.ip || 'unknown'}\nReference: ${id}-${(r.hash || '').slice(0, 12)}\n`;
 }
 
 async function replyRoute(req, env, url) {
@@ -98,7 +125,8 @@ async function replyRoute(req, env, url) {
   }
   const summary = (q ? '<table>' + (q.items || []).map(i => `<tr><td>${esc(i.d)}</td><td>${money(i.a)}</td></tr>`).join('') + `<tr><td><b>Quote total</b></td><td><b>${money(q.total)}</b></td></tr></table>` + (q.valid ? `<p class="m">Quote valid through ${esc(q.valid)}.</p>` : '') : '') +
     `<p><b>${esc(o.label)}</b>${o.sub ? '<br>' + esc(o.sub) : ''}${o.price != null && !q ? '<br>' + money(o.price) : ''}</p>`;
-  const form = (err, val) => `<h1>${esc(row.tail)}: ${q ? 'approve quote' : 'confirm choice'}</h1><p>${esc(d.title || '')}</p>${summary}
+  const opt1 = d.authorization && d.authorization.noApproval;
+  const form = (err, val) => `<h1>${esc(row.tail)}: ${opt1 ? 'approve work order authorization' : q ? 'approve quote' : 'confirm choice'}</h1><p>${esc(d.title || '')}</p>${opt1 ? `<p class="m">This work is under ${esc(money(d.authorization.limit))}, so it was auto-approved and will go ahead either way. Your approval is optional.</p>` : ''}${summary}
 <form method="post"><label class="l" for="signer">Type your full name to sign</label><input id="signer" name="signer" required minlength="2" maxlength="100" autocomplete="name" value="${esc(val || '')}">
 <label class="k"><input type="checkbox" name="agree" value="yes" required> <span>${esc(CONSENT)}</span></label>${err ? `<p class="e">${esc(err)}</p>` : ''}
 <button type="submit">Sign and approve</button></form><p class="m">The date, time and your IP address are recorded with your signature, and a receipt is emailed to you.</p>`;
@@ -132,7 +160,7 @@ export default {
     if (req.method === 'GET' && p === '/api/state') {
       const d = await db.prepare('SELECT data FROM doc WHERE id=1').first();
       const e = await db.prepare('SELECT id,tail,t,data FROM events ORDER BY t').all();
-      return json({ doc: d ? JSON.parse(d.data) : null, events: e.results, user: who.email });
+      return json({ doc: d ? JSON.parse(d.data) : null, events: e.results, user: who.email, authLimit: authLimit(env) });
     }
     if (req.method === 'PUT' && p === '/api/doc') {
       const txt = await req.text(); if (txt.length > 1e6) return fail('Too large', 413);
@@ -152,6 +180,7 @@ export default {
       return json({ ok: true });
     }
     if (req.method === 'POST' && p === '/api/send') {
+      if (+req.headers.get('content-length') > 12e6) return fail('Too large', 413);
       let o; try { o = await req.json(); } catch { return fail('Bad JSON'); }
       if (!o || typeof o.tail !== 'string' || typeof o.subject !== 'string' || typeof o.body !== 'string' || !o.subject.trim() || !o.body.trim() || o.subject.length > 200 || o.body.length > 20000) return fail('Bad message');
       const d = await db.prepare('SELECT data FROM doc WHERE id=1').first(); if (!d) return fail('No saved data yet', 409);
@@ -161,7 +190,8 @@ export default {
       const now = Date.now();
       const c = await db.prepare('SELECT COUNT(*) AS c FROM sends WHERE t>?').bind(now - 3600e3).first();
       if (c.c >= MAX_SENDS_PER_HOUR) return fail('Hourly send limit reached.', 429);
-      let body = o.body; const ev = o.event && typeof o.event === 'object' ? o.event : null;
+      if (!/^[A-Za-z0-9_-]{3,40}$/.test(o.eventId || '')) return fail('Bad event id');
+      let body = o.body; const ev = o.event && typeof o.event === 'object' ? o.event : null, auto = o.mode === 'authorize';
       const withOpts = ev && Array.isArray(ev.options) && ev.options.length;
       if (withOpts) {
         if (!env.REPLY_SECRET) return fail('REPLY_SECRET is not set on the Worker.', 500);
@@ -171,32 +201,65 @@ export default {
           if (!/^[a-e]$/.test(op.id)) return fail('Bad option');
           links.push('  ' + String(op.label).slice(0, 80) + (op.sub ? ' - ' + String(op.sub).slice(0, 120) : '') + '\n  ' + origin + '/r/' + o.eventId + '/' + op.id + '/' + await sign(env, o.eventId, op.id));
         }
-        body += '\n\nOne-click approval (no login needed):\n\n' + links.join('\n\n');
+        body += (auto ? '\n\nOptional: you can approve this work order authorization, but you do not have to. It is already auto-approved (no login needed):\n\n' : '\n\nOne-click approval (no login needed):\n\n') + links.join('\n\n');
       }
-      // Quote: build the PDF here from the quote data (never trust a file from the browser), attach it, and file a copy in Drive.
-      let pdf = null, quote = null;
-      if (ev && ev.quote) {
-        const qi = ev.quote.items;
-        if (!Array.isArray(qi) || !qi.length || qi.length > 8 || qi.some(i => !i || typeof i.d !== 'string' || i.d.length > 200 || typeof i.a !== 'number' || !isFinite(i.a) || i.a < 0 || i.a > 1e7)) return fail('Bad quote');
-        const items = qi.map(i => ({ d: i.d, a: Math.round(i.a * 100) / 100 })), total = Math.round(items.reduce((t, i) => t + i.a, 0) * 100) / 100;
+      let files; try { files = readAttachments(o.attachments); } catch (e) { return fail(e.message); }
+      const day = new Date(now).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+      const fmtDay = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', dateStyle: 'long' });
+      const fmt2 = n => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const cleanItems = qi => {
+        if (!Array.isArray(qi) || !qi.length || qi.length > 8 || qi.some(i => !i || typeof i.d !== 'string' || i.d.length > 200 || typeof i.a !== 'number' || !isFinite(i.a) || i.a < 0 || i.a > 1e7)) return null;
+        const items = qi.map(i => ({ d: i.d, a: Math.round(i.a * 100) / 100 }));
+        return { items, total: Math.round(items.reduce((t, i) => t + i.a, 0) * 100) / 100 };
+      };
+      // The PDF is built here from the data (never trust a file from the browser), attached, and a copy is filed in Drive.
+      let pdf = null, quote = null, authorization = null;
+      if (auto) {
+        // Authorization with no owner approval: only allowed under the limit, and the limit is enforced here, not in the page.
+        if (!/^[A-Za-z0-9_-]{3,40}$/.test(o.eventId || '')) return fail('Bad event id');
+        const au = ev && ev.auth, ci = au && cleanItems(au.items);
+        if (!ci || !(ci.total > 0)) return fail('Add at least one line item with an amount.');
+        const lim = authLimit(env);
+        if (ci.total >= lim) return fail('This is ' + fmt2(ci.total) + '. Work of ' + money(lim) + ' or more needs the owner\'s approval: use Schedule maintenance to send a quote for approval.', 422);
+        const start = /^\d{4}-\d{2}-\d{2}$/.test(au.start || '') ? au.start : '', days = Math.round(Number(au.days));
+        if (!start || !(days >= 1 && days <= 365)) return fail('Add a planned start date and number of days.');
+        const number = 'WOA-' + o.tail + '-' + day.replace(/-/g, '') + '-' + o.eventId.replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toUpperCase();
+        const bytes = buildAuthorizationPdf({ number, tail: o.tail, owner: ac.owner, date: fmtDay(day), window: fmtDay(start) + ' for ' + days + ' day' + (days > 1 ? 's' : ''), description: String(au.desc || '').slice(0, 4000),
+          items: ci.items, total: ci.total, fmt: fmt2, noApproval: true, limit: lim, issuedBy: who.email });
+        pdf = { name: `${o.tail} Work Order Authorization ${day} (auto-approved ${lim % 1000 === 0 ? 'under' + lim / 1000 + 'k' : 'under' + lim}).pdf`, bytes, type: 'application/pdf' };
+        quote = { items: ci.items, total: ci.total, valid: '' };
+        authorization = { t: now, number, name: pdf.name, by: who.email, noApproval: true, limit: lim, total: ci.total, start, days, drive: null, driveError: null };
+      } else if (ev && ev.quote) {
+        const ci = cleanItems(ev.quote.items); if (!ci) return fail('Bad quote');
         const valid = /^\d{4}-\d{2}-\d{2}$/.test(ev.quote.valid || '') ? ev.quote.valid : '';
-        quote = { items, total, valid };
-        const day = new Date(now).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
-        const fmtDay = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', dateStyle: 'long' });
-        const bytes = buildQuotePdf({ tail: o.tail, owner: ac.owner, date: fmtDay(day), valid: valid && fmtDay(valid), description: String(ev.desc || '').slice(0, 4000), items, total,
-          fmt: n => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), windows: withOpts ? ev.options.slice(0, 5).map(op => String(op.label).slice(0, 40) + (op.sub ? ': ' + String(op.sub).slice(0, 120) : '')) : [] });
-        pdf = { name: `${o.tail} Quote ${day} ($${total.toFixed(2)}).pdf`, bytes, type: 'application/pdf' };
-        body += '\n\nYour quote is attached as a PDF.';
+        quote = { items: ci.items, total: ci.total, valid };
+        const bytes = buildQuotePdf({ tail: o.tail, owner: ac.owner, date: fmtDay(day), valid: valid && fmtDay(valid), description: String(ev.desc || '').slice(0, 4000), items: ci.items, total: ci.total,
+          fmt: fmt2, windows: withOpts ? ev.options.slice(0, 5).map(op => String(op.label).slice(0, 40) + (op.sub ? ': ' + String(op.sub).slice(0, 120) : '')) : [] });
+        pdf = { name: `${o.tail} Quote ${day} ($${ci.total.toFixed(2)}).pdf`, bytes, type: 'application/pdf' };
       }
+      const atts = (pdf ? [pdf] : []).concat(files);
+      if (atts.length) body += '\n\nAttached: ' + atts.map(x => x.name).join(', ');
       let token, id;
-      try { token = await googleToken(env); id = await gmailSend(env, token, to, o.subject, body, pdf); } catch (e) { return fail(e.message, 502); }
+      try { token = await googleToken(env); id = await gmailSend(env, token, to, o.subject, body, atts); } catch (e) { return fail(e.message, 502); }
       // The email is out. Filing in Drive is best effort: a Drive problem must not hide that the owner was emailed.
       let drive = null, driveError = null;
       if (pdf) { try { drive = await fileToDrive(env, token, o.tail, pdf.name, pdf.bytes); } catch (e) { driveError = e.message; } }
-      const extra = pdf ? { quote, attachment: pdf.name, drive, driveError } : {};
-      if (withOpts) await db.prepare('INSERT OR IGNORE INTO events(id,tail,t,data) VALUES(?,?,?,?)').bind(o.eventId, o.tail, now, JSON.stringify(Object.assign({}, ev, extra, { kind: 'out', title: ev.title || o.subject, to }))).run();
+      if (authorization) { authorization.drive = drive; authorization.driveError = driveError; }
+      const filesOut = [];
+      for (const f of files) {
+        const r = { name: f.name, size: f.bytes.length, drive: null, driveError: null };
+        try { r.drive = await fileToDrive(env, token, o.tail, `${o.tail} Supporting ${day} - ${f.name}`, f.bytes, f.type); } catch (e) { r.driveError = e.message; }
+        filesOut.push(r);
+      }
+      const extra = {};
+      if (quote) extra.quote = quote;
+      if (pdf && !auto) Object.assign(extra, { attachment: pdf.name, drive, driveError });
+      if (authorization) extra.authorization = authorization;
+      if (filesOut.length) extra.files = filesOut;
+      // The Worker records the email in the log itself, in the same request that sent it, so a closed tab can never leave a sent email unlogged.
+      await db.prepare('INSERT OR IGNORE INTO events(id,tail,t,data) VALUES(?,?,?,?)').bind(o.eventId, o.tail, now, JSON.stringify(Object.assign({ body: o.body }, ev, extra, { kind: 'out', title: (ev && ev.title) || o.subject, to }))).run();
       await db.prepare('INSERT INTO sends(t,tail,to_email,gmail_id) VALUES(?,?,?,?)').bind(now, o.tail, to, id).run();
-      return json({ ok: true, id, t: now, to, quote, attachment: pdf ? pdf.name : null, drive, driveError });
+      return json({ ok: true, id, t: now, to, quote, attachment: pdf && !auto ? pdf.name : null, drive: auto ? null : drive, driveError: auto ? null : driveError, authorization, files: filesOut });
     }
     if (req.method === 'POST' && p === '/api/authorization') {
       let o; try { o = await req.json(); } catch { return fail('Bad JSON'); }

@@ -41,6 +41,9 @@ iframes a localStorage-only copy (`/experimenting/app.html`). The PIN is client-
    and the D1 schema must be re-applied for `drive_folders`. First real send is the real test of the multipart email and Drive upload.
    Michael hasn't said whether he wants the portal-created `OTRV Aircraft` folder or an existing Drive/Shared Drive folder: ask.
    The authorization layout is a placeholder; he will supply the real template later.
+   Also added: vendor-file uploads (attached + filed in Drive), "Authorize work" under the no-approval limit (auto-approved notice, optional owner approve link),
+   server writes every log row at send time, `SENDER_EMAIL` secret overrides `FROM_EMAIL`. Michael wants a test Gmail account as the sender: set it with
+   `wrangler secret put SENDER_EMAIL` and authorize OAuth as that same account. DO NOT write that address into any committed file or the page (he asked for this; repo is public).
 5. Ideas he asked about or implied: owner login view (owners see their own aircraft history, work orders,
    invoices, budget; email sign-in links), invoice and quote PDFs stored in Google Drive, 2027 budget quarters,
    an "add aircraft" form, more than one owner per aircraft.

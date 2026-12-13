@@ -12,6 +12,8 @@
     "FROM_EMAIL": "ontheriseventures@gmail.com",
     "FROM_NAME": "On The Rise Ventures",
     "NOTIFY_EMAIL": "ontheriseventures@gmail.com",
+    // Work under this amount can be sent as an auto-approved authorization (owner is notified and may approve, but does not have to).
+    "AUTH_WITHOUT_APPROVAL_LIMIT": "5000",
     // Fill these in after creating the Cloudflare Access app (see README step 6).
     // The API refuses every request until all three are set.
     "ACCESS_TEAM_DOMAIN": "",

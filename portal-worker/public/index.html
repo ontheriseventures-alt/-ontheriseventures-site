@@ -100,7 +100,7 @@ header.top .gm{font-size:12.5px;opacity:.9}
 <header class="top">
   <h1>✈ Owner Communications Portal</h1><span class="tag">Experimenting</span>
   <nav class="nav"><button data-view="fleet">Fleet</button><button data-view="dash">Budget dashboard</button></nav>
-  <span class="sp"></span><span class="gm">Sends from ontheriseventures@gmail.com · dummy aircraft N727CD</span>
+  <span class="sp"></span><span class="gm">Sends from the connected Gmail account · dummy aircraft N727CD</span>
 </header>
 <div class="stats" id="stats"></div>
 <div class="wrap">
@@ -108,7 +108,7 @@ header.top .gm{font-size:12.5px;opacity:.9}
   <main class="panel" id="detail"></main>
 </div>
 <div id="dashwrap" class="dashwrap" style="display:none"></div>
-<p class="note">N727CD is a dummy aircraft; prices, work orders and budgets are made-up sample data. Emails are sent for real from ontheriseventures@gmail.com to the owner email on file, so keep the owner email set to your own address while testing.</p>
+<p class="note">N727CD is a dummy aircraft; prices, work orders and budgets are made-up sample data. Emails are sent for real from the connected Gmail account to the owner email on file, so keep the owner email set to your own address while testing.</p>
 
 <div class="ov" id="ov"><div class="modal" role="dialog" aria-modal="true" id="modal"></div></div>
 <div class="toast" id="toast"></div>
@@ -145,7 +145,8 @@ function saveNow(){clearTimeout(saveT);return api('/api/doc',{method:'PUT',body:
 function save(){clearTimeout(saveT);saveT=setTimeout(()=>{saveNow().catch(e=>toast('Save failed: '+e.message))},400)}
 function saveEv(a,e){const {id,t,...data}=e;api('/api/events/'+id,{method:'PUT',body:JSON.stringify({tail:a.tail,t,data})}).catch(er=>toast('Save failed: '+er.message))}
 const cur=()=>S.ac.find(a=>a.tail===S.sel)||S.ac[0];
-const awaiting=a=>a.ev.filter(e=>e.options&&!e.reply);
+let LIMIT=5000;
+const awaiting=a=>a.ev.filter(e=>e.options&&!e.reply&&!(e.authorization&&e.authorization.noApproval));
 function toast(m){const t=$('#toast');t.textContent=m;t.className='toast on';clearTimeout(toast.h);toast.h=setTimeout(()=>t.className='toast',2600)}
 function log(a,ev){ev.id=ev.id||nid();ev.t=ev.t||Date.now();a.ev.push(ev);saveEv(a,ev);save();render()}
 </script>
@@ -170,6 +171,7 @@ function render(){
    <div class="acts">
     <button class="btn pri" data-a="maint" ${m?'disabled':''}>🔧 Plane in maintenance</button>
     <button class="btn" data-a="sched" ${m?'disabled':''}>📅 Schedule maintenance</button>
+    <button class="btn" data-a="auth">📄 Authorize work · under ${money(LIMIT).replace(/,000$/,'k')}</button>
     <button class="btn" data-a="parts" ${m?'':'disabled'}>🧰 Send parts options</button>
     <button class="btn" data-a="upd" ${m?'':'disabled'}>📝 Send update</button>
     <button class="btn ok" data-a="ret" ${m?'':'disabled'}>✅ Return to service</button>
@@ -192,9 +194,11 @@ function timeline(a){
       else opts+=`<div class="meta">Owner replied ${fmtT(e.reply.t)}${e.reply.signer?' \u00b7 signed by '+esc(e.reply.signer):''}</div>`}
     return `<li><span class="dot ${k[0]}">${k[1]}</span><div class="ev"><div class="h"><b>${esc(e.title)}</b><span>${fmtT(e.t)}</span></div>${e.to?`<div class="meta">${e.kind==='out'?'To: '+esc(e.to):''}</div>`:''}${e.body?`<pre>${esc(e.body)}</pre>`:''}${quoteBox(e)}${fileLine(e)}${authBox(e)}${opts}</div></li>`}).join('')+'</ul>';
 }
+function driveLink(d,err){return d?`<a href="${esc(d.url)}" target="_blank" rel="noopener">open in Drive</a>`:`<span style="color:#b3392f">not filed in Drive: ${esc(err||'unknown error')}</span>`}
 function authBox(e){
+  const au=e.authorization;
+  if(au)return `<div class="meta" style="margin-top:8px"><span class="chip c-available">${au.noApproval?'Auto-approved \u00b7 under '+money(au.limit).replace(/,000$/,'k')+' \u00b7 owner notified':'Work order authorization created'}</span> ${esc(au.number)} \u00b7 ${fmtT(au.t)} \u00b7 ${driveLink(au.drive,au.driveError)}</div>`;
   if(!e.quote||!e.reply||!e.reply.signer)return '';
-  if(e.authorization)return `<div class="meta" style="margin-top:8px"><span class="chip c-available">Work order authorization created</span> ${esc(e.authorization.number)} \u00b7 ${fmtT(e.authorization.t)} \u00b7 <a href="${esc(e.authorization.drive.url)}" target="_blank" rel="noopener">open in Drive</a></div>`;
   return `<div style="margin-top:10px"><button class="btn pri sm" data-auth="${e.id}">Create work order authorization</button><div class="meta2">Builds a PDF from the signed quote and files it in this aircraft's Drive folder.</div></div>`}
 async function makeAuth(id,btn){
   const a=cur(),e=a.ev.find(x=>x.id===id);btn.disabled=true;btn.textContent='Creating\u2026';
@@ -202,15 +206,18 @@ async function makeAuth(id,btn){
     render();
     toast(r.existing?'Authorization already existed':'Authorization created and filed in Drive')}
   catch(er){btn.disabled=false;btn.textContent='Create work order authorization';toast(er.message)}}
-function fileLine(e){if(!e.attachment)return '';return `<div class="meta" style="margin-top:8px">\u{1F4CE} ${esc(e.attachment)} attached \u00b7 `+(e.drive?`<a href="${esc(e.drive.url)}" target="_blank" rel="noopener">filed in Drive (${esc(e.tail||'')}folder)</a>`:`<span style="color:#b3392f">not filed in Drive: ${esc(e.driveError||'unknown error')}</span>`)+'</div>'}
-function quoteBox(e){if(!e.quote)return '';return `<div class="opts" style="margin-top:10px"><div class="opt" style="display:block"><b>Quote</b><table style="margin-top:6px"><tbody>${e.quote.items.map(i=>`<tr><td>${esc(i.d)}</td><td class="r">${money(i.a)}</td></tr>`).join('')}<tr><td><b>Total</b></td><td class="r"><b>${money(e.quote.total)}</b></td></tr></tbody></table>${e.quote.valid?`<small>Valid through ${fmtY(e.quote.valid)}</small>`:''}${e.reply?'<div style="margin-top:6px"><span class="chip c-available">Approved</span>'+(e.reply.signer?' <small>Signed by <b>'+esc(e.reply.signer)+'</b> \u00b7 '+fmtT(e.reply.t)+'</small>':'')+'</div>':''}</div></div>`}
+function fileLine(e){
+  const row=(name,d,err)=>`<div class="meta" style="margin-top:6px">\u{1F4CE} ${esc(name)} attached \u00b7 ${driveLink(d,err)}</div>`;
+  let h='';if(e.attachment)h+=row(e.attachment,e.drive,e.driveError);
+  (e.files||[]).forEach(f=>h+=row(f.name,f.drive,f.driveError));return h}
+function quoteBox(e){if(!e.quote)return '';return `<div class="opts" style="margin-top:10px"><div class="opt" style="display:block"><b>${e.authorization&&e.authorization.noApproval?'Authorized work':'Quote'}</b><table style="margin-top:6px"><tbody>${e.quote.items.map(i=>`<tr><td>${esc(i.d)}</td><td class="r">${money(i.a)}</td></tr>`).join('')}<tr><td><b>Total</b></td><td class="r"><b>${money(e.quote.total)}</b></td></tr></tbody></table>${e.quote.valid?`<small>Valid through ${fmtY(e.quote.valid)}</small>`:''}${e.reply?'<div style="margin-top:6px"><span class="chip c-available">Approved</span>'+(e.reply.signer?' <small>Signed by <b>'+esc(e.reply.signer)+'</b> \u00b7 '+fmtT(e.reply.t)+'</small>':'')+'</div>':''}</div></div>`}
 function applyReply(a,e){
   const o=e.options.find(x=>x.id===e.reply.choice);if(!o)return;
-  const sched=!!e.dates,sg=e.reply.signer;
+  const sched=!!e.dates,sg=e.reply.signer,autoA=e.authorization&&e.authorization.noApproval;
   if(sched){a.status='scheduled';a.next=e.dates[o.id];if(e.quote)a.cost=e.quote.total}
   const stamp=sg?'\nSigned electronically by '+sg+' on '+new Date(e.reply.t).toLocaleString('en-US',{dateStyle:'medium',timeStyle:'medium'})+(e.reply.ip?' · IP '+e.reply.ip:'')+(e.reply.hash?' · ref '+e.id+'-'+e.reply.hash.slice(0,12):''):'';
-  const inb={id:nid(),t:e.reply.t||Date.now(),kind:'in',title:(sched?(e.quote?'Owner approved the quote ('+money(e.quote.total)+') · '+o.label:'Owner chose '+o.label):'Owner approved '+o.label)+(sg?' · signed by '+sg:''),
-    body:(sched?'Window confirmed: '+o.sub+(e.quote?'\nApproved quote: '+money(e.quote.total):''):'Approved at '+money(o.price)+'. Proceed with the order.')+stamp};
+  const inb={id:nid(),t:e.reply.t||Date.now(),kind:'in',title:(autoA?'Owner also approved the authorization (optional) \u00b7 '+money(e.quote.total):sched?(e.quote?'Owner approved the quote ('+money(e.quote.total)+') · '+o.label:'Owner chose '+o.label):'Owner approved '+o.label)+(sg?' · signed by '+sg:''),
+    body:(autoA?'This work was already auto-approved under '+money(e.authorization.limit)+' and is proceeding. The owner chose to approve it too.':sched?'Window confirmed: '+o.sub+(e.quote?'\nApproved quote: '+money(e.quote.total):''):'Approved at '+money(o.price)+'. Proceed with the order.')+stamp};
   a.ev.push(inb);e.applied=1;saveEv(a,inb);saveEv(a,e);
 }
 function applyAll(){let ch=false;S.ac.forEach(a=>a.ev.slice().forEach(e=>{if(e.options&&e.reply&&!e.applied){applyReply(a,e);ch=true}}));if(ch)save();return ch}
@@ -221,7 +228,7 @@ async function refresh(){try{const st=await api('/api/state');let ch=false;
   S.ac.forEach(a=>a.ev.sort((x,y)=>x.t-y.t));if(applyAll()||ch)render()}catch(e){}}
 async function boot(){
   let st;try{st=await api('/api/state')}catch(e){document.body.insertAdjacentHTML('afterbegin','<div class="empty">Could not load the portal: '+esc(e.message)+'</div>');return}
-  S=st.doc||seed();normalize();
+  S=st.doc||seed();normalize();LIMIT=st.authLimit||5000;
   const by={};st.events.forEach(r=>{(by[r.tail]=by[r.tail]||[]).push(Object.assign({id:r.id,t:r.t},JSON.parse(r.data)))});
   S.ac.forEach(a=>{a.ev=(by[a.tail]||[]).sort((x,y)=>x.t-y.t)});
   if(!st.doc)saveNow().catch(()=>{});
@@ -352,8 +359,8 @@ function compose(type){
   const st={reason:'Unscheduled discrepancy',desc:'',eta:addDays(5),loc:a.loc,
     dates:[{d:addDays(3),n:3},{d:addDays(10),n:3},{d:addDays(17),n:3}],
     part:'',parts:[{l:'New OEM',pn:'',c:'New',p:'',lead:''},{l:'Overhauled',pn:'',c:'Overhauled',p:'',lead:''}],rec:-1,
-    prog:'In work',note:'',quote:[{d:'Labor',a:''},{d:'Parts (estimate)',a:''}],valid:addDays(14),cost:((type==='upd'||type==='ret'||type==='maint')&&a.cost!=null)?a.cost:''};
-  const T={maint:'Plane in maintenance',sched:'Schedule maintenance',parts:'Send parts options',upd:'Send progress update',ret:'Return to service'}[type];
+    start:addDays(2),days:2,files:[],prog:'In work',note:'',quote:[{d:'Labor',a:''},{d:'Parts (estimate)',a:''}],valid:addDays(14),cost:((type==='upd'||type==='ret'||type==='maint')&&a.cost!=null)?a.cost:''};
+  const T={maint:'Plane in maintenance',sched:'Schedule maintenance',auth:'Authorize work (auto-approved under '+money(LIMIT).replace(/,000$/,'k')+')',parts:'Send parts options',upd:'Send progress update',ret:'Return to service'}[type];
   const costLine=()=>{
     if(st.cost==='')return 'Expected cost: '+(a.cost!=null?money(a.cost)+' (unchanged)':'still being determined');
     if(a.cost==null)return 'Expected cost: '+money(st.cost);
@@ -362,10 +369,14 @@ function compose(type){
   };
   const qItems=()=>st.quote.filter(x=>+x.a>0),qTotal=()=>qItems().reduce((t,x)=>t+ +x.a,0);
   const quoteTxt=()=>qTotal()>0?'\n\nQuote:\n'+qItems().map(x=>'  '+(x.d||'Item')+': '+money(+x.a)).join('\n')+'\n  Total: '+money(qTotal())+(st.valid?' (valid through '+fmtD(st.valid)+')':''):'';
-  const quoteForm=()=>`<div><div style="font-size:12.5px;font-weight:600;color:var(--mut);margin-bottom:6px">Quote for the owner to approve (optional)</div><div class="rows">${st.quote.map((x,i)=>`<div class="rw q"><input data-qd="${i}" value="${esc(x.d)}" placeholder="Line item"><input type="number" min="0" data-qa="${i}" value="${x.a}" placeholder="$"><button class="btn sm" data-rmq="${i}" ${st.quote.length<2?'disabled':''}>✕</button></div>`).join('')}</div><button class="btn sm" id="addq" style="margin-top:8px" ${st.quote.length>=8?'disabled':''}>+ Add line</button><div class="meta2">Quote total: <b id="qtot">${money(qTotal())}</b></div><label style="margin-top:8px">Quote valid through<input type="date" id="f-valid" value="${st.valid}"></label></div>`;
+  const quoteForm=()=>`<div><div style="font-size:12.5px;font-weight:600;color:var(--mut);margin-bottom:6px">${type==='auth'?'Work to authorize (line items, total must be under '+money(LIMIT)+')':'Quote for the owner to approve (optional)'}</div><div class="rows">${st.quote.map((x,i)=>`<div class="rw q"><input data-qd="${i}" value="${esc(x.d)}" placeholder="Line item"><input type="number" min="0" data-qa="${i}" value="${x.a}" placeholder="$"><button class="btn sm" data-rmq="${i}" ${st.quote.length<2?'disabled':''}>✕</button></div>`).join('')}</div><button class="btn sm" id="addq" style="margin-top:8px" ${st.quote.length>=8?'disabled':''}>+ Add line</button><div class="meta2">${type==='auth'?'Total':'Quote total'}: <b id="qtot">${money(qTotal())}</b></div><div id="lw">${limitWarn()}</div>${type==='auth'?'':`<label style="margin-top:8px">Quote valid through<input type="date" id="f-valid" value="${st.valid}"></label>`}</div>`;
+  const limitWarn=()=>type==='auth'&&qTotal()>=LIMIT?`<div class="e" style="color:#b3392f;font-weight:600;margin-top:6px">This is ${money(qTotal())}. Work of ${money(LIMIT)} or more needs the owner's approval: use Schedule maintenance instead.</div>`:'';
+  const kb=n=>n>=1e6?(n/1e6).toFixed(1)+' MB':Math.max(1,Math.round(n/1e3))+' KB';
+  const filesForm=()=>`<div><div style="font-size:12.5px;font-weight:600;color:var(--mut);margin-bottom:6px">Vendor quote or supporting files (optional)</div>${st.files.map((f,i)=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 0">\u{1F4CE} ${esc(f.name)} <small>${kb(f.size)}</small><button class="btn sm" data-rmf="${i}">\u2715</button></div>`).join('')}<input type="file" id="f-files" multiple accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx" ${st.files.length>=5?'disabled':''}><div class="meta2">Attached to the email and filed in ${a.tail}'s Drive folder. PDF, image, Word or Excel. Up to 5 files, 8 MB in total.</div></div>`;
   const hello=`Hi ${first},\n\n`,sign=`\n\n${ME}`;
   function build(){
     if(type==='maint')return {sub:`${a.tail} is now in maintenance – ${st.reason}`,body:hello+`${a.tail} has been placed in maintenance at ${st.loc}.\n\nReason: ${st.reason}\nDetails: ${st.desc||'(add a description)'}\nEstimated return: ${fmtD(st.eta)}\nExpected cost: ${st.cost===''?'to be determined – I will confirm once the shop has inspected':money(st.cost)}\n\nI'll send parts options and updates as we go.`+sign};
+    if(type==='auth')return {sub:`${a.tail} – work order authorization, auto-approved under ${money(LIMIT)}${qTotal()>0?' ('+money(qTotal())+')':''}`,body:hello+`This work order for ${a.tail} was auto-approved because it is under ${money(LIMIT)}. No action is needed from you. You can approve it with the link below if you want to, but you don't have to.\n\nWork: ${st.desc||'(add a description)'}${qTotal()>0?'\n\nAuthorized work:\n'+qItems().map(x=>'  '+(x.d||'Item')+': '+money(+x.a)).join('\n')+'\n  Total: '+money(qTotal()):''}\n\nPlanned start: ${fmtD(st.start)} (${st.days} day${st.days>1?'s':''})\n\nThe work order authorization is attached.`+sign};
     if(type==='sched')return {sub:`${a.tail} – maintenance window options`,body:hello+`${a.tail} needs maintenance. ${st.desc||'(add a description)'}${quoteTxt()}\n\nWhich window works best for you?\n`+st.dates.map((x,i)=>`\n  Option ${'ABCDE'[i]}: ${fmtD(x.d)} – ${fmtD(iso(new Date(x.d+'T12:00:00').getTime()+(x.n-1)*DAY))} (${x.n} day${x.n>1?'s':''} down)`).join('')+`\n\nApprove with one click below, or just reply to this email.`+sign};
     if(type==='parts')return {sub:`${a.tail} – parts options: ${st.part||'(part)'}`,body:hello+`${st.desc||'(add context)'}\n\nOptions for ${st.part||'(part)'}:\n`+st.parts.map((x,i)=>`\n  ${'ABCDE'[i]}. ${x.l} – ${x.pn?'P/N '+x.pn+', ':''}${x.c}, ${money(x.p)}, ${x.lead||'?'} days lead${st.rec===i?'  ← my recommendation':''}`).join('')+`\n\nLet me know which you'd like and I'll order it.`+sign};
     if(type==='upd')return {sub:`${a.tail} – update: ${st.prog}`,body:hello+`${st.desc||'(add an update)'}\n\nStatus: ${st.prog}\nEstimated return: ${fmtD(st.eta)}\n${costLine()}`+sign};
@@ -376,7 +387,8 @@ function compose(type){
     const desc=ph=>fld('Description (you write this part)',`<textarea id="f-desc" placeholder="${ph}">${esc(st.desc)}</textarea>`);
     let h='';
     if(type==='maint')h=fld('Reason',`<select id="f-reason">${['Unscheduled discrepancy','Scheduled inspection','AOG – aircraft on ground','Owner-requested work'].map(r=>`<option ${r===st.reason?'selected':''}>${r}</option>`).join('')}</select>`)+desc('What was found, what happens next')+fld('Location',`<input id="f-loc" value="${esc(st.loc)}">`)+fld('Estimated return',`<input type="date" id="f-eta" value="${st.eta}">`)+fld('Expected cost ($)',`<input type="number" min="0" step="50" id="f-cost" value="${st.cost}" placeholder="${type==='upd'&&a.cost!=null?'Currently '+money(a.cost):'Leave blank if TBD'}">`);
-    if(type==='sched')h=desc('What work is needed and why')+`<div><div style="font-size:12.5px;font-weight:600;color:var(--mut);margin-bottom:6px">Downtime options for the owner</div><div class="rows">${st.dates.map((x,i)=>`<div class="rw d"><input type="date" data-d="${i}" value="${x.d}"><input type="number" min="1" data-n="${i}" value="${x.n}" title="days down"><button class="btn sm" data-rm="${i}" ${st.dates.length<2?'disabled':''}>✕</button></div>`).join('')}</div><button class="btn sm" id="add" style="margin-top:8px" ${st.dates.length>=5?'disabled':''}>+ Add option</button></div>`+quoteForm();
+    if(type==='sched')h=desc('What work is needed and why')+`<div><div style="font-size:12.5px;font-weight:600;color:var(--mut);margin-bottom:6px">Downtime options for the owner</div><div class="rows">${st.dates.map((x,i)=>`<div class="rw d"><input type="date" data-d="${i}" value="${x.d}"><input type="number" min="1" data-n="${i}" value="${x.n}" title="days down"><button class="btn sm" data-rm="${i}" ${st.dates.length<2?'disabled':''}>✕</button></div>`).join('')}</div><button class="btn sm" id="add" style="margin-top:8px" ${st.dates.length>=5?'disabled':''}>+ Add option</button></div>`+quoteForm()+filesForm();
+    if(type==='auth')h=desc('What work is being authorized and why')+fld('Planned start',`<input type="date" id="f-start" value="${st.start}">`)+fld('Days down',`<input type="number" min="1" id="f-days" value="${st.days}">`)+quoteForm()+filesForm();
     if(type==='parts')h=fld('Part / discrepancy',`<input id="f-part" value="${esc(st.part)}" placeholder="e.g. Main gear actuator">`)+desc('Why this part, anything the owner should know')+`<div><div style="font-size:12.5px;font-weight:600;color:var(--mut);margin-bottom:6px">Choices</div><div class="rows">${st.parts.map((x,i)=>`<div class="rw p"><input data-p="l" data-i="${i}" value="${esc(x.l)}" placeholder="Label"><input data-p="pn" data-i="${i}" value="${esc(x.pn)}" placeholder="P/N"><select data-p="c" data-i="${i}">${['New','Overhauled','Serviceable','Used'].map(c=>`<option ${c===x.c?'selected':''}>${c}</option>`).join('')}</select><input type="number" data-p="p" data-i="${i}" value="${x.p}" placeholder="$"><input type="number" data-p="lead" data-i="${i}" value="${x.lead}" placeholder="days"><button class="btn sm" data-rmp="${i}" ${st.parts.length<2?'disabled':''}>✕</button></div><label class="rec"><input type="radio" name="rec" data-rec="${i}" ${st.rec===i?'checked':''} style="width:auto"> Recommend this one</label>`).join('')}</div><button class="btn sm" id="addp" style="margin-top:8px" ${st.parts.length>=5?'disabled':''}>+ Add choice</button></div>`;
     if(type==='upd')h=fld('Status',`<select id="f-prog">${['Inspection','Awaiting parts','In work','Test flight','Ready for pickup'].map(r=>`<option ${r===st.prog?'selected':''}>${r}</option>`).join('')}</select>`)+desc('What changed since the last update')+fld('Estimated return',`<input type="date" id="f-eta" value="${st.eta}">`)+fld('Expected cost ($)',`<input type="number" min="0" step="50" id="f-cost" value="${st.cost}" placeholder="${type==='upd'&&a.cost!=null?'Currently '+money(a.cost):'Leave blank if TBD'}">`);
     if(type==='ret')h=desc('Work performed, squawks closed, anything to know before flying')+fld('Final cost ($)',`<input type="number" min="0" step="50" id="f-cost" value="${st.cost}" placeholder="Leave blank if invoice to follow">`);
@@ -387,15 +399,24 @@ function compose(type){
     const b=build();
     m.innerHTML=`<div class="mh"><h3>${T} · ${a.tail}</h3><button class="btn sm" id="x">Close</button></div>
     <div class="mb"><div class="form" id="form">${form()}${fld('Subject',`<input id="f-sub" value="${esc(st.sub!=null?st.sub:b.sub)}">`)}</div>
-    <div class="pv"><div class="lbl">Email preview</div><div class="mail"><div class="hd">From: <b>On The Rise Ventures &lt;ontheriseventures@gmail.com&gt;</b><br>To: <b>${esc(a.email)}</b><br>Subject: <b id="pv-sub">${esc(st.sub!=null?st.sub:b.sub)}</b></div><pre id="pv-body">${esc(b.body)}</pre></div></div></div>
+    <div class="pv"><div class="lbl">Email preview</div><div class="mail"><div class="hd">From: <b>On The Rise Ventures</b><br>To: <b>${esc(a.email)}</b><br>Subject: <b id="pv-sub">${esc(st.sub!=null?st.sub:b.sub)}</b></div><pre id="pv-body">${esc(b.body)}</pre></div></div></div>
     <div class="mf"><small>Sends from your own email and is saved to ${a.tail}'s log.</small><button class="btn pri" id="send">Send to owner</button></div>`;
     wire(keep);
   }
-  function upd(){const qt=$('#qtot');if(qt)qt.textContent=money(qTotal());const b=build();$('#pv-body').textContent=b.body;if(st.sub==null)$('#f-sub').value=b.sub;$('#pv-sub').textContent=st.sub!=null?st.sub:b.sub}
+  function upd(){const qt=$('#qtot');if(qt)qt.textContent=money(qTotal());const lw=$('#lw');if(lw)lw.innerHTML=limitWarn();const b=build();$('#pv-body').textContent=b.body;if(st.sub==null)$('#f-sub').value=b.sub;$('#pv-sub').textContent=st.sub!=null?st.sub:b.sub}
   function wire(){
     $('#x').onclick=close;
     const on=(id,fn)=>{const e=$(id);if(e)e.oninput=()=>{fn(e.value);upd()}};
-    on('#f-desc',v=>st.desc=v);on('#f-reason',v=>st.reason=v);on('#f-loc',v=>st.loc=v);on('#f-eta',v=>st.eta=v||st.eta);on('#f-part',v=>st.part=v);on('#f-cost',v=>st.cost=v===''?'':+v);on('#f-prog',v=>st.prog=v);
+    on('#f-desc',v=>st.desc=v);on('#f-reason',v=>st.reason=v);on('#f-loc',v=>st.loc=v);on('#f-eta',v=>st.eta=v||st.eta);on('#f-part',v=>st.part=v);on('#f-cost',v=>st.cost=v===''?'':+v);on('#f-prog',v=>st.prog=v);on('#f-start',v=>st.start=v||st.start);on('#f-days',v=>st.days=Math.max(1,Math.round(+v)||1));
+    document.querySelectorAll('[data-rmf]').forEach(e=>e.onclick=()=>{st.files.splice(+e.dataset.rmf,1);draw()});
+    const ff=$('#f-files');if(ff)ff.onchange=async()=>{for(const f of ff.files){
+      const ext=(f.name.split('.').pop()||'').toLowerCase(),tot=st.files.reduce((t,x)=>t+x.size,0)+f.size;
+      if(!['pdf','png','jpg','jpeg','doc','docx','xls','xlsx'].includes(ext)){toast('"'+f.name+'" can\'t be attached (PDF, image, Word or Excel only)');continue}
+      if(f.size>6e6){toast('"'+f.name+'" is over 6 MB');continue}
+      if(tot>8e6){toast('Attachments are limited to 8 MB in total');continue}
+      if(st.files.length>=5){toast('Up to 5 files');continue}
+      try{st.files.push({name:f.name,size:f.size,data:await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]||'');r.onerror=()=>rej();r.readAsDataURL(f)})})}catch(e){toast('Could not read "'+f.name+'"')}}
+      draw()};
     document.querySelectorAll('[data-qd]').forEach(e=>e.oninput=()=>{st.quote[+e.dataset.qd].d=e.value;upd()});
     document.querySelectorAll('[data-qa]').forEach(e=>e.oninput=()=>{st.quote[+e.dataset.qa].a=e.value;upd()});
     document.querySelectorAll('[data-rmq]').forEach(e=>e.onclick=()=>{st.quote.splice(+e.dataset.rmq,1);draw()});
@@ -416,6 +437,7 @@ function compose(type){
     const b=build(),sub=st.sub!=null?st.sub:b.sub;
     if(type!=='parts'||true){if(!st.desc.trim()&&type!=='ret'){toast('Add a description first');$('#f-desc')&&$('#f-desc').focus();return}}
     if(type==='parts'&&!st.part.trim()){toast('Name the part');return}
+    if(type==='auth'){const t=qTotal();if(!(t>0)){toast('Add at least one line item with an amount');return}if(t>=LIMIT){toast('Over '+money(LIMIT)+': this needs the owner\'s approval. Use Schedule maintenance.');return}}
     const btn=$('#send');btn.disabled=true;btn.textContent='Sending…';
     const fail=m=>{btn.disabled=false;btn.textContent='Send to owner';toast(m)};
     try{await saveNow()}catch(e){return fail('Could not save: '+e.message)}
@@ -427,14 +449,19 @@ function compose(type){
     if(type==='parts'){ev.options=st.parts.map((x,i)=>({id:'abcde'[i],label:'ABCDE'[i]+' · '+x.l,sub:[x.pn&&'P/N '+x.pn,x.c,(x.lead||'?')+' days lead'].filter(Boolean).join(' · '),price:x.p||0,rec:st.rec===i?1:0}));ev.title='Parts options: '+st.part;ev.body=hello+st.desc+sign}
     if(type==='sched'&&qTotal()>0){ev.quote={items:qItems().map(x=>({d:x.d||'Item',a:+x.a})),total:qTotal(),valid:st.valid};ev.title='Maintenance quote and window options: '+(st.desc.slice(0,40)||'maintenance')}
     if(type==='sched')ev.body=hello+'Maintenance is needed on '+a.tail+'. '+st.desc+'\n\nWhich window works best for you?'+sign;
+    if(type==='auth'){const t=qTotal();openWo(a,st.desc,'Authorized work',t);if(a.status!=='maint'){a.status='scheduled';a.next=st.start;a.cost=t}else if(a.cost!=null)a.cost+=t;
+      ev.options=[{id:'a',label:'Approve this work order (optional)',sub:'Already auto-approved under '+money(LIMIT)+'. Approval is optional.'}];
+      ev.title='Work order authorization · auto-approved under '+money(LIMIT).replace(/,000$/,'k')+' · '+money(t);
+      ev.auth={items:qItems().map(x=>({d:x.d||'Item',a:+x.a})),desc:st.desc,start:st.start,days:st.days}}
     if(type==='upd'){ev.title='Update – '+st.prog+(st.cost!==''&&a.cost!=null&&+st.cost!==+a.cost?' · cost '+(st.cost>a.cost?'up':'down'):'');if(st.cost!==''){a.cost=+st.cost;syncWo(a)}}
     if(type==='ret'){closeWo(a,st.cost);a.status='available';a.cost=null;ev.title='Returned to service'}
     if(ev.quote)ev.desc=st.desc;
     ev.id=nid();
-    let r;try{r=await api('/api/send',{method:'POST',body:JSON.stringify({tail:a.tail,subject:sub,body:b.body,eventId:ev.id,event:JSON.parse(JSON.stringify({title:ev.title,body:ev.body,desc:ev.quote?st.desc:undefined,options:ev.options,dates:ev.dates,quote:ev.quote}))})})}
+    let r;try{r=await api('/api/send',{method:'POST',body:JSON.stringify({tail:a.tail,subject:sub,body:b.body,eventId:ev.id,mode:type==='auth'?'authorize':undefined,attachments:st.files.map(f=>({name:f.name,data:f.data})),event:JSON.parse(JSON.stringify({title:ev.title,body:ev.body,desc:ev.quote?st.desc:undefined,options:ev.options,dates:ev.dates,quote:ev.quote,auth:ev.auth}))})})}
     catch(e){Object.keys(a).forEach(k=>delete a[k]);Object.assign(a,JSON.parse(snap));return fail('Not sent: '+e.message)}
-    ev.t=r.t;ev.gmailId=r.id;if(r.attachment){ev.attachment=r.attachment;ev.drive=r.drive;ev.driveError=r.driveError;if(r.quote)ev.quote=r.quote}
-    log(a,ev);close();toast(r.attachment?(r.drive?'Quote PDF emailed to '+a.owner.split(' ')[0]+' and filed in Drive':'Emailed with the quote PDF, but Drive filing failed'):'Email sent to '+a.owner.split(' ')[0]+' and logged');
+    ev.t=r.t;ev.gmailId=r.id;if(r.quote)ev.quote=r.quote;if(r.attachment){ev.attachment=r.attachment;ev.drive=r.drive;ev.driveError=r.driveError}
+    if(r.authorization)ev.authorization=r.authorization;if(r.files&&r.files.length)ev.files=r.files;
+    log(a,ev);close();toast(r.authorization?(r.authorization.drive?'Authorization emailed to '+a.owner.split(' ')[0]+' and filed in Drive':'Emailed, but Drive filing failed'):r.attachment||(r.files&&r.files.length)?(r.drive||(r.files&&r.files.some(f=>f.drive))?'Emailed with attachments and filed in Drive':'Emailed with attachments, but Drive filing failed'):'Email sent to '+a.owner.split(' ')[0]+' and logged');
   }
   function close(){$('#ov').classList.remove('on')}
   $('#ov').onclick=e=>{if(e.target.id==='ov')close()};

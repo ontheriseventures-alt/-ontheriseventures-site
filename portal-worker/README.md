@@ -83,6 +83,35 @@ Pick one of two Drive setups:
 If the database was created before this feature, add the new table: `npx wrangler d1 execute otrv-portal --remote --file=schema.sql`.
 Changing the scope later means redoing the OAuth Playground step and replacing the `GOOGLE_REFRESH_TOKEN` secret.
 
+### Vendor quotes and other supporting files
+
+The Schedule maintenance and Authorize work forms have an upload box for vendor quotes or other supporting detail (PDF, image, Word or Excel; up to 5 files,
+6 MB each, 8 MB in total). They are attached to the owner email next to the portal's own PDF and filed in the same plane folder in Drive,
+named `<TAIL> Supporting <date> - <original name>`. The Worker checks each file's extension and first bytes, so a renamed program or a fake PDF is refused.
+
+### Authorizations under the no-approval limit ("under 5k")
+
+Work under `AUTH_WITHOUT_APPROVAL_LIMIT` (default 5000, set in `wrangler.jsonc`) does not need the owner's approval. **Authorize work** sends the owner a notice with the
+authorization PDF attached. The notice and the PDF both say the work was **auto-approved because it is under $5,000**. The owner gets an optional approve link: if they
+sign it, the signature is recorded, but nothing waits on it and nothing changes. The aircraft is marked Scheduled at the planned start, and an open work order is added at the total.
+The limit is enforced by the Worker, not the page: a total of the limit or more is refused with a message to use Schedule maintenance (a quote for approval) instead.
+The Drive filename is tagged `auto-approved under5k`.
+
+## Which Gmail account sends
+
+The Gmail account that sends is the one you sign in with during the OAuth Playground step. That same account's Drive holds the folders. Gmail will not send as
+an address other than the account you authorized (it rewrites the From), so the address shown to owners is always that account.
+To keep a sender address out of the public repository, set it as a Worker secret instead of a variable: `npx wrangler secret put SENDER_EMAIL`. It overrides `FROM_EMAIL`.
+The portal page never displays the sender address. For a test account, also add it as a test user on the Google OAuth consent screen.
+
+## Keeping the communication log safe
+
+- **The Worker writes the log.** Every email is added to the D1 log by the Worker in the same request that sends it, so closing the browser mid-send cannot leave a sent email unlogged. If Gmail refuses the send, nothing is logged and nothing changes.
+- **Gmail keeps its own copy.** Everything sent through the API also lands in the sending account's Sent folder.
+- **Drive keeps the documents** (quote PDFs, vendor files, authorizations), one folder per plane.
+- **Backups of the database.** D1 has Time Travel (point-in-time restore); see Cloudflare's D1 docs for how far back your plan goes. For your own copy, run `npx wrangler d1 export otrv-portal --remote --output=backup.sql` now and then, and keep the file somewhere private. It contains owner emails and costs, so never commit it.
+- **Aircraft, work orders and budgets are one saved document** that the last save wins, so avoid editing in two browser windows at once. The email log is separate and is not affected.
+
 ## Budget views
 
 The Budget dashboard has a quarter picker plus **Full year**. The year view sums the four quarterly budgets that are set (a quarter left blank adds nothing)
