@@ -35,11 +35,17 @@ async function verifyAccess(req, env) {
   return pay;
 }
 
-function mime(fromName, fromEmail, to, subject, body, atts) {
+function mime(fromName, fromEmail, to, subject, body, atts, html) {
   const clean = s => String(s).replace(/[\r\n"<>]+/g, ' ').trim();
-  const lines = b64(body.replace(/\r?\n/g, '\r\n')).match(/.{1,76}/g) || [''];
+  const textPart = (type, s) => [`Content-Type: ${type}; charset=UTF-8`, 'Content-Transfer-Encoding: base64', '', ...(b64(s.replace(/\r?\n/g, '\r\n')).match(/.{1,76}/g) || [''])];
   const head = ['From: ' + clean(fromName) + ' <' + clean(fromEmail) + '>', 'To: ' + clean(to), 'Subject: =?UTF-8?B?' + b64(clean(subject)) + '?=', 'MIME-Version: 1.0'];
-  if (!atts || !atts.length) return [...head, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', ...lines].join('\r\n');
+  // With html, the same message goes out twice: formatted, and plain for mail apps that cannot show it.
+  let content = textPart('text/plain', body);
+  if (html) {
+    const alt = 'otrv_alt_' + crypto.randomUUID().replace(/-/g, '');
+    content = [`Content-Type: multipart/alternative; boundary="${alt}"`, '', `--${alt}`, ...content, `--${alt}`, ...textPart('text/html', html), `--${alt}--`];
+  }
+  if (!atts || !atts.length) return [...head, ...content].join('\r\n');
   const bd = 'otrv_' + crypto.randomUUID().replace(/-/g, '');
   const parts = [];
   for (const att of atts) {
@@ -47,7 +53,7 @@ function mime(fromName, fromEmail, to, subject, body, atts) {
     parts.push(`--${bd}`, `Content-Type: ${att.type}; name="${fn}"`, 'Content-Transfer-Encoding: base64', `Content-Disposition: attachment; filename="${fn}"`, '', ...(u8ToB64(att.bytes).match(/.{1,76}/g) || []));
   }
   return [...head, `Content-Type: multipart/mixed; boundary="${bd}"`, '',
-    `--${bd}`, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', ...lines, ...parts, `--${bd}--`, ''].join('\r\n');
+    `--${bd}`, ...content, ...parts, `--${bd}--`, ''].join('\r\n');
 }
 // One Google access token serves both Gmail and Drive (the refresh token carries both scopes).
 async function googleToken(env) {
@@ -58,9 +64,9 @@ async function googleToken(env) {
   if (!tr.ok) throw new Error('Google sign-in failed (' + tr.status + '). The refresh token may have been revoked.');
   return (await tr.json()).access_token;
 }
-async function gmailSend(env, token, to, subject, body, attach) {
+async function gmailSend(env, token, to, subject, body, attach, html) {
   const apiBase = dev(env) && env.GMAIL_API_BASE ? env.GMAIL_API_BASE : 'https://gmail.googleapis.com';
-  const raw = b64url(mime(env.FROM_NAME || 'On The Rise Ventures', env.SENDER_EMAIL || env.FROM_EMAIL, to, subject, body, attach));
+  const raw = b64url(mime(env.FROM_NAME || 'On The Rise Ventures', env.SENDER_EMAIL || env.FROM_EMAIL, to, subject, body, attach, html));
   const r = await fetch(apiBase + '/gmail/v1/users/me/messages/send', { method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: JSON.stringify({ raw }) });
   if (!r.ok) throw new Error('Gmail refused the message (' + r.status + ').');
   return (await r.json()).id;
@@ -193,15 +199,21 @@ export default {
       if (!/^[A-Za-z0-9_-]{3,40}$/.test(o.eventId || '')) return fail('Bad event id');
       let body = o.body; const ev = o.event && typeof o.event === 'object' ? o.event : null, auto = o.mode === 'authorize';
       const withOpts = ev && Array.isArray(ev.options) && ev.options.length;
+      let optHtml = null;
       if (withOpts) {
         if (!env.REPLY_SECRET) return fail('REPLY_SECRET is not set on the Worker.', 500);
         if (!/^[A-Za-z0-9_-]{3,40}$/.test(o.eventId || '')) return fail('Bad event id');
-        const u = new URL(req.url), origin = dev(env) ? u.origin : 'https://' + u.host, links = [];
+        const u = new URL(req.url), origin = dev(env) ? u.origin : 'https://' + u.host, links = [], anchors = [];
         for (const op of ev.options.slice(0, 5)) {
           if (!/^[a-e]$/.test(op.id)) return fail('Bad option');
-          links.push('  ' + String(op.label).slice(0, 80) + (op.sub ? ' - ' + String(op.sub).slice(0, 120) : '') + '\n  ' + origin + '/r/' + o.eventId + '/' + op.id + '/' + await sign(env, o.eventId, op.id));
+          const name = String(op.label).slice(0, 80) + (op.sub ? ' - ' + String(op.sub).slice(0, 120) : '');
+          const url = origin + '/r/' + o.eventId + '/' + op.id + '/' + await sign(env, o.eventId, op.id);
+          links.push('  ' + name + '\n  ' + url);
+          anchors.push(`<p style="margin:0 0 12px"><a href="${esc(url)}">${esc(name)}</a></p>`);
         }
-        body += (auto ? '\n\nOptional: you can approve this work order authorization, but you do not have to. It is already auto-approved (no login needed):\n\n' : '\n\nOne-click approval (no login needed):\n\n') + links.join('\n\n');
+        const intro = auto ? 'Optional: you can approve this work order authorization, but you do not have to. It is already auto-approved (no login needed):' : 'One-click approval (no login needed):';
+        body += '\n\n' + intro + '\n\n' + links.join('\n\n');
+        optHtml = `<p style="white-space:pre-wrap">${esc(o.body)}</p><p>${intro}</p>${anchors.join('')}`;
       }
       let files; try { files = readAttachments(o.attachments); } catch (e) { return fail(e.message); }
       const day = new Date(now).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
@@ -239,8 +251,9 @@ export default {
       }
       const atts = (pdf ? [pdf] : []).concat(files);
       if (atts.length) body += '\n\nAttached: ' + atts.map(x => x.name).join(', ');
+      const html = optHtml && `<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5">${optHtml}${atts.length ? '<p>Attached: ' + esc(atts.map(x => x.name).join(', ')) + '</p>' : ''}</body></html>`;
       let token, id;
-      try { token = await googleToken(env); id = await gmailSend(env, token, to, o.subject, body, atts); } catch (e) { return fail(e.message, 502); }
+      try { token = await googleToken(env); id = await gmailSend(env, token, to, o.subject, body, atts, html); } catch (e) { return fail(e.message, 502); }
       // The email is out. Filing in Drive is best effort: a Drive problem must not hide that the owner was emailed.
       let drive = null, driveError = null;
       if (pdf) { try { drive = await fileToDrive(env, token, o.tail, pdf.name, pdf.bytes); } catch (e) { driveError = e.message; } }
