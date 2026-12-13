@@ -138,7 +138,7 @@ function seed(){
 let S=null;
 const REQ={'content-type':'application/json','x-requested-with':'otrv-portal'};
 async function api(path,opts){const r=await fetch(path,Object.assign({headers:REQ,credentials:'same-origin'},opts||{}));let j=null;try{j=await r.json()}catch(e){}if(!r.ok)throw new Error((j&&j.error)||('HTTP '+r.status));return j}
-const normalize=()=>{S.view=S.view||'fleet';S.tab=S.tab||'msg';S.q=S.q||'2026-Q4';S.ac.forEach(a=>{a.wo=a.wo||[];a.budget=a.budget||{};a.ev=a.ev||[]})};
+const normalize=()=>{S.view=S.view||'fleet';S.tab=S.tab||'msg';S.q=S.q||'2026-Q4';S.ac.forEach(a=>{a.wo=a.wo||[];a.budget=a.budget||{};a.ev=a.ev||[];a.wo.forEach(w=>{const m=/^WO-(\d+)$/.exec(w.no||'');if(m)w.no=a.tail+'-'+m[1]})})};
 let saveT=null;
 const stripEv=()=>JSON.parse(JSON.stringify(S,(k,v)=>k==='ev'?undefined:v));
 function saveNow(){clearTimeout(saveT);return api('/api/doc',{method:'PUT',body:JSON.stringify(stripEv())})}
@@ -202,7 +202,8 @@ function authBox(e){
   return `<div style="margin-top:10px"><button class="btn pri sm" data-auth="${e.id}">Create work order authorization</button><div class="meta2">Builds a PDF from the signed quote and files it in this aircraft's Drive folder.</div></div>`}
 async function makeAuth(id,btn){
   const a=cur(),e=a.ev.find(x=>x.id===id);btn.disabled=true;btn.textContent='Creating\u2026';
-  try{const r=await api('/api/authorization',{method:'POST',body:JSON.stringify({eventId:id})});e.authorization=r.authorization;
+  try{const r=await api('/api/authorization',{method:'POST',body:JSON.stringify({eventId:id,wo:nextNo(a)})});e.authorization=r.authorization;
+    if(!r.existing){a.wo.push({id:nid(),no:r.authorization.number,date:today(),desc:((e.desc||'').split('\n')[0]).slice(0,90)||'Authorized work',cat:catOf('Authorized work'),cost:e.quote.total,status:'open',inv:'',auth:true});save()}
     render();
     toast(r.existing?'Authorization already existed':'Authorization created and filed in Drive')}
   catch(er){btn.disabled=false;btn.textContent='Create work order authorization';toast(er.message)}}
@@ -297,7 +298,7 @@ function lastUpd(a){const t=a.ev.filter(e=>e.kind==='out').map(e=>e.t);return t.
 function lastTxt(a){const t=lastUpd(a);if(t==null)return 'no updates sent yet';const h=Math.floor((Date.now()-t)/36e5);
   if(h<1)return 'under 1 hour ago';if(h<48)return h+(h===1?' hour':' hours')+' ago';const d=Math.floor(h/24);return d+' days ago'}
 function isStale(a){const t=lastUpd(a);return a.status==='maint'&&(t==null||Date.now()-t>=48*36e5)}
-function nextNo(a){return 'WO-'+String(a.wo.length+1).padStart(3,'0')}
+function nextNo(a){return a.tail+'-'+String(a.wo.length+1).padStart(3,'0')}
 function openWo(a,desc,reason,cost){a.wo.push({id:nid(),no:nextNo(a),date:today(),desc:((desc||'').split('\n')[0]).slice(0,90)||reason,cat:catOf(reason),cost:+cost||0,status:'open',inv:''})}
 function syncWo(a){const w=a.wo.find(x=>x.status==='open');if(w&&a.cost!=null)w.cost=+a.cost}
 function closeWo(a,cost){let w=a.wo.find(x=>x.status==='open');
@@ -377,7 +378,7 @@ function compose(type){
   function build(){
     if(type==='maint')return {sub:`${a.tail} is now in maintenance – ${st.reason}`,body:hello+`${a.tail} has been placed in maintenance at ${st.loc}.\n\nReason: ${st.reason}\nDetails: ${st.desc||'(add a description)'}\nEstimated return: ${fmtD(st.eta)}\nExpected cost: ${st.cost===''?'to be determined – I will confirm once the shop has inspected':money(st.cost)}\n\nI'll send parts options and updates as we go.`+sign};
     if(type==='auth')return {sub:`${a.tail} – work order authorization, auto-approved under ${money(LIMIT)}${qTotal()>0?' ('+money(qTotal())+')':''}`,body:hello+`This work order for ${a.tail} was auto-approved because it is under ${money(LIMIT)}. No action is needed from you. You can approve it with the link below if you want to, but you don't have to.\n\nWork: ${st.desc||'(add a description)'}${qTotal()>0?'\n\nAuthorized work:\n'+qItems().map(x=>'  '+(x.d||'Item')+': '+money(+x.a)).join('\n')+'\n  Total: '+money(qTotal()):''}\n\nPlanned start: ${fmtD(st.start)} (${st.days} day${st.days>1?'s':''})\n\nThe work order authorization is attached.`+sign};
-    if(type==='sched')return {sub:qTotal()>0?`${a.tail} quote for your approval – ${money(qTotal())}`:`${a.tail} – maintenance window options`,body:hello+`${a.tail} needs maintenance. ${st.desc||'(add a description)'}${quoteTxt()}\n\nWhich window works best for you?\n`+st.dates.map((x,i)=>`\n  Option ${'ABCDE'[i]}: ${fmtD(x.d)} – ${fmtD(iso(new Date(x.d+'T12:00:00').getTime()+(x.n-1)*DAY))} (${x.n} day${x.n>1?'s':''} down)`).join('')+`\n\nApprove with one click below, or just reply to this email.`+sign};
+    if(type==='sched')return {sub:qTotal()>0?`${a.tail} quote for your approval – ${money(qTotal())}`:`${a.tail} – maintenance window options`,body:hello+`${a.tail} needs maintenance. ${st.desc||'(add a description)'}${quoteTxt()}\n\nWhich window works best for you?\n`+st.dates.map((x,i)=>`\n  Option ${'ABCDE'[i]}: ${fmtD(x.d)} – ${fmtD(iso(new Date(x.d+'T12:00:00').getTime()+(x.n-1)*DAY))} (${x.n} day${x.n>1?'s':''} down)`).join('')+`\n  First available: approved, timing doesn't matter\n\nApprove with one click below, or just reply to this email.`+sign};
     if(type==='parts')return {sub:`${a.tail} – parts options: ${st.part||'(part)'}`,body:hello+`${st.desc||'(add context)'}\n\nOptions for ${st.part||'(part)'}:\n`+st.parts.map((x,i)=>`\n  ${'ABCDE'[i]}. ${x.l} – ${x.pn?'P/N '+x.pn+', ':''}${x.c}, ${money(x.p)}, ${x.lead||'?'} days lead${st.rec===i?'  ← my recommendation':''}`).join('')+`\n\nLet me know which you'd like and I'll order it.`+sign};
     if(type==='upd')return {sub:`${a.tail} – update: ${st.prog}`,body:hello+`${st.desc||'(add an update)'}\n\nStatus: ${st.prog}\nEstimated return: ${fmtD(st.eta)}\n${costLine()}`+sign};
     return {sub:`${a.tail} is back in service`,body:hello+`${a.tail} has been released from maintenance and is ready to fly.\n\n${st.desc||''}\n\nFinal cost: ${st.cost===''?'invoice to follow':money(st.cost)}`+sign};
@@ -444,15 +445,15 @@ function compose(type){
     const snap=JSON.stringify(a);
     const ev={kind:'out',title:sub,to:a.email,body:b.body.replace(/^Hi [^\n]*\n\n/,'').replace(new RegExp('\\n\\n'+ME+'$'),'')};
     ev.body=b.body;
-    if(type==='maint'){a.status='maint';a.loc=st.loc;a.cost=st.cost===''?null:+st.cost;openWo(a,st.desc,st.reason,a.cost)}
-    if(type==='sched'){ev.options=st.dates.map((x,i)=>({id:'abcde'[i],label:'Option '+'ABCDE'[i],sub:fmtD(x.d)+' – '+fmtD(iso(new Date(x.d+'T12:00:00').getTime()+(x.n-1)*DAY))+' ('+x.n+'d)'}));ev.dates={};st.dates.forEach((x,i)=>ev.dates['abcde'[i]]=x.d);ev.title='Maintenance window options: '+(st.desc.slice(0,40)||'maintenance')}
+    if(type==='maint'){a.status='maint';a.loc=st.loc;a.cost=st.cost===''?null:+st.cost;if(a.wo.some(x=>x.status==='open'&&x.auth))syncWo(a);else openWo(a,st.desc,st.reason,a.cost)}
+    if(type==='sched'){ev.options=st.dates.map((x,i)=>({id:'abcde'[i],label:'Option '+'ABCDE'[i],sub:fmtD(x.d)+' – '+fmtD(iso(new Date(x.d+'T12:00:00').getTime()+(x.n-1)*DAY))+' ('+x.n+'d)'}));ev.dates={};st.dates.forEach((x,i)=>ev.dates['abcde'[i]]=x.d);ev.options.push({id:'f',label:'First available',sub:'Approved, timing doesn\'t matter'});ev.dates.f=st.dates.map(x=>x.d).sort()[0];ev.title='Maintenance window options: '+(st.desc.slice(0,40)||'maintenance')}
     if(type==='parts'){ev.options=st.parts.map((x,i)=>({id:'abcde'[i],label:'ABCDE'[i]+' · '+x.l,sub:[x.pn&&'P/N '+x.pn,x.c,(x.lead||'?')+' days lead'].filter(Boolean).join(' · '),price:x.p||0,rec:st.rec===i?1:0}));ev.title='Parts options: '+st.part;ev.body=hello+st.desc+sign}
     if(type==='sched'&&qTotal()>0){ev.quote={items:qItems().map(x=>({d:x.d||'Item',a:+x.a})),total:qTotal(),valid:st.valid};ev.title='Maintenance quote and window options: '+(st.desc.slice(0,40)||'maintenance')}
     if(type==='sched')ev.body=hello+'Maintenance is needed on '+a.tail+'. '+st.desc+'\n\nWhich window works best for you?'+sign;
     if(type==='auth'){const t=qTotal();openWo(a,st.desc,'Authorized work',t);if(a.status!=='maint'){a.status='scheduled';a.next=st.start;a.cost=t}else if(a.cost!=null)a.cost+=t;
       ev.options=[{id:'a',label:'Approve this work order (optional)',sub:'Already auto-approved under '+money(LIMIT)+'. Approval is optional.'}];
       ev.title='Work order authorization · auto-approved under '+money(LIMIT).replace(/,000$/,'k')+' · '+money(t);
-      ev.auth={items:qItems().map(x=>({d:x.d||'Item',a:+x.a})),desc:st.desc,start:st.start,days:st.days}}
+      ev.auth={items:qItems().map(x=>({d:x.d||'Item',a:+x.a})),desc:st.desc,start:st.start,days:st.days,wo:a.wo[a.wo.length-1].no}}
     if(type==='upd'){ev.title='Update – '+st.prog+(st.cost!==''&&a.cost!=null&&+st.cost!==+a.cost?' · cost '+(st.cost>a.cost?'up':'down'):'');if(st.cost!==''){a.cost=+st.cost;syncWo(a)}}
     if(type==='ret'){closeWo(a,st.cost);a.status='available';a.cost=null;ev.title='Returned to service'}
     if(ev.quote)ev.desc=st.desc;
