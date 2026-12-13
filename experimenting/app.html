@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Owner Communications Portal</title>
+<meta name="robots" content="noindex, nofollow">
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#14202e;--mut:#5d6b7b;--line:#dde2e8;--navy:#12304f;--acc:#d9822b;--ok:#2e7d4f;--warn:#b7791f;--bad:#b3392f;--info:#2563a8;--soft:#eef2f6}
+@media(prefers-color-scheme:dark){:root{--bg:#0e141b;--card:#161f29;--ink:#e6ebf0;--mut:#93a1b0;--line:#27323f;--navy:#8fb4dc;--acc:#f0a050;--ok:#5fc08a;--warn:#e3b04b;--bad:#f07b70;--info:#79aef0;--soft:#1d2833}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header.top{background:var(--navy);color:#fff;padding:12px 20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+@media(prefers-color-scheme:dark){header.top{background:#0b2036;color:#e6ebf0}}
+header.top h1{font-size:17px;margin:0;font-weight:650;letter-spacing:.2px}
+header.top .tag{font-size:12px;background:rgba(255,255,255,.16);padding:2px 9px;border-radius:99px}
+header.top .sp{flex:1}
+header.top .gm{font-size:12.5px;opacity:.9}
+.stats{display:flex;gap:10px;padding:14px 20px 0;flex-wrap:wrap}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 14px;min-width:110px}
+.stat b{font-size:22px;display:block;line-height:1.1}.stat span{font-size:12px;color:var(--mut)}
+.wrap{display:grid;grid-template-columns:320px 1fr;gap:16px;padding:14px 20px 40px;align-items:start}
+@media(max-width:820px){.wrap{grid-template-columns:1fr;padding:12px}.stats{padding:12px 12px 0}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px}
+.fleet h2{font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--mut);margin:0;padding:12px 14px 6px}
+.ac{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:11px 14px;cursor:pointer}
+.ac:hover{background:var(--soft)}.ac.sel{background:var(--soft);box-shadow:inset 3px 0 0 var(--acc)}
+.ac .r1{display:flex;justify-content:space-between;gap:8px;align-items:center}.ac b{font-size:15px}
+.ac .r2{font-size:12.5px;color:var(--mut);margin-top:2px}
+.chip{font-size:11.5px;font-weight:600;padding:2px 9px;border-radius:99px;white-space:nowrap;border:1px solid transparent}
+.c-available{background:#e3f3ea;color:var(--ok)}.c-maint{background:#fbe6e3;color:var(--bad)}.c-scheduled{background:#e2edf9;color:var(--info)}
+.c-wait{background:#fbf0d9;color:var(--warn)}
+@media(prefers-color-scheme:dark){.c-available{background:#16301f}.c-maint{background:#3a1c19}.c-scheduled{background:#142a40}.c-wait{background:#3a2f12}}
+.detail-h{padding:16px 18px;border-bottom:1px solid var(--line)}
+.detail-h .t{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.detail-h h2{margin:0;font-size:22px}
+.detail-h .sub{color:var(--mut);font-size:13.5px;margin-top:3px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 13px;cursor:pointer;font-weight:600;font-size:14px}
+.btn:hover:not(:disabled){border-color:var(--navy)}.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#1b1206}.btn.dng{border-color:var(--bad);color:var(--bad)}
+.btn.ok{border-color:var(--ok);color:var(--ok)}
+.btn.sm{padding:4px 10px;font-size:12.5px}
+.sect{padding:6px 18px 18px}.sect h3{font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--mut);margin:16px 0 10px}
+.tl{list-style:none;margin:0;padding:0;position:relative}
+.tl li{position:relative;padding:0 0 16px 34px}
+.tl li::before{content:"";position:absolute;left:11px;top:22px;bottom:-2px;width:2px;background:var(--line)}
+.tl li:last-child::before{display:none}
+.dot{position:absolute;left:0;top:0;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;color:#fff;font-weight:700}
+.k-out{background:var(--info)}.k-in{background:var(--ok)}.k-sys{background:#7a8794}
+.ev{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--card)}
+.ev .h{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.ev .h b{font-size:14.5px}.ev .h span{font-size:12px;color:var(--mut)}
+.ev .meta{font-size:12.5px;color:var(--mut);margin-top:2px}
+.ev pre{white-space:pre-wrap;font:inherit;font-size:13.5px;margin:8px 0 0;color:var(--ink)}
+.opts{display:grid;gap:6px;margin-top:10px}
+.opt{display:flex;justify-content:space-between;gap:10px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:13.5px;background:var(--soft)}
+.opt.chosen{border-color:var(--ok);background:transparent;box-shadow:inset 3px 0 0 var(--ok)}
+.opt small{color:var(--mut);display:block}
+.demo{margin-top:10px;border:1px dashed var(--line);border-radius:8px;padding:8px 10px;font-size:12.5px;color:var(--mut)}
+.demo .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.empty{padding:40px 20px;text-align:center;color:var(--mut)}
+.note{font-size:12.5px;color:var(--mut);padding:0 20px 24px;max-width:900px}
+</style>
+<style>
+.ov{position:fixed;inset:0;background:rgba(8,14,22,.55);display:none;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow:auto;z-index:10}
+.ov.on{display:flex}
+.modal{background:var(--card);border-radius:14px;width:min(980px,100%);border:1px solid var(--line)}
+.mh{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line)}.mh h3{margin:0;font-size:17px}
+.mb{display:grid;grid-template-columns:1fr 1fr;gap:0}
+@media(max-width:760px){.mb{grid-template-columns:1fr}}
+.form{padding:16px 18px;display:grid;gap:12px;align-content:start}
+.form label{font-size:12.5px;font-weight:600;color:var(--mut);display:grid;gap:4px}
+.form input,.form select,.form textarea{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 10px;width:100%}
+.form textarea{min-height:110px;resize:vertical}
+.pv{background:var(--soft);padding:16px 18px;border-left:1px solid var(--line);border-radius:0 0 14px 0}
+@media(max-width:760px){.pv{border-left:0;border-top:1px solid var(--line);border-radius:0 0 14px 14px}}
+.pv .lbl{font-size:11.5px;text-transform:uppercase;letter-spacing:.8px;color:var(--mut);margin-bottom:8px}
+.mail{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:13.5px}
+.mail .hd{color:var(--mut);font-size:12.5px;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:8px}
+.mail .hd b{color:var(--ink)}.mail pre{white-space:pre-wrap;font:inherit;margin:0}
+.mf{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 18px;border-top:1px solid var(--line);flex-wrap:wrap}
+.mf small{color:var(--mut)}
+.rows{display:grid;gap:8px}.rw{display:grid;gap:6px;grid-template-columns:repeat(6,1fr);align-items:end}
+.rw.d{grid-template-columns:1fr 90px 36px}
+.rw .x{padding:8px 0}
+.rw.p{grid-template-columns:1.4fr 1fr 1fr .8fr .8fr 30px}
+@media(max-width:520px){.rw.p{grid-template-columns:1fr 1fr}}
+.rec{font-size:12px;display:flex;gap:5px;align-items:center;margin-top:2px;color:var(--mut)}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;display:none;z-index:20}
+@media(prefers-color-scheme:dark){.toast{color:#0b1218}}
+.toast.on{display:block}
+</style>
+
+<header class="top">
+  <h1>✈ Owner Communications Portal</h1><span class="tag">Prototype · sample data</span>
+  <nav class="nav"><button data-view="fleet">Fleet</button><button data-view="dash">Budget dashboard</button></nav>
+  <span class="sp"></span><span class="gm">Dummy aircraft · emails are not actually sent yet</span>
+</header>
+<div class="stats" id="stats"></div>
+<div class="wrap">
+  <aside class="panel fleet"><h2>Fleet</h2><div id="fleet"></div></aside>
+  <main class="panel" id="detail"></main>
+</div>
+<div id="dashwrap" class="dashwrap" style="display:none"></div>
+<p class="note">N727CD is a dummy aircraft; prices, work orders and budgets are made-up sample data. In this prototype “Send” only logs the email to the timeline; the “Demo” buttons stand in for an owner clicking a choice link in their email. Reset sample data: <a href="#" id="reset">reset</a>.</p>
+
+<div class="ov" id="ov"><div class="modal" role="dialog" aria-modal="true" id="modal"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const KEY='otrvExperimentingPortal1';
+const ME='Michael';
+const DAY=864e5;
+const iso=d=>new Date(d).toISOString().slice(0,10);
+const addDays=(n)=>iso(Date.now()+n*DAY);
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const fmtD=s=>new Date(s+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
+const fmtT=t=>new Date(t).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+const money=n=>'$'+Number(n||0).toLocaleString('en-US');
+let uid=1000;const nid=()=>'e'+(++uid);
+
+function seed(){
+  const ac={tail:'N727CD',type:'Cirrus SR22',owner:'Michael Scola',email:'michael.scola@me.com',status:'available',loc:'Tampa',ev:[],wo:[],budget:{}};
+  const mk=(d,desc,cat,cost,inv)=>({id:nid(),no:'',date:d,desc,cat,cost,status:'closed',inv,sample:1});
+  ac.wo=[mk('2026-02-11','Annual inspection','Inspection',4850,'INV-1042'),mk('2026-05-20','Replace nose tire and brake pads','Repair',780,'INV-1077'),mk('2026-08-14','Avionics database update and ELT battery','Avionics',1240,'INV-1103'),mk('2026-11-18','Oil change, filter and cabin air filter','Inspection',420,'INV-1141')];
+  ['2026-Q1','2026-Q2','2026-Q3','2026-Q4'].forEach(q=>ac.budget[q]=6000);
+  ac.wo.forEach((w,i)=>w.no='WO-'+String(i+1).padStart(3,'0'));
+  return {sel:'N727CD',ac:[ac],view:'fleet',tab:'msg',q:'2026-Q4'};
+}
+let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!S.ac)S=seed();S.view=S.view||'fleet';S.tab=S.tab||'msg';S.q=S.q||'2026-Q4';S.ac.forEach(a=>{a.wo=a.wo||[];a.budget=a.budget||{}});
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const cur=()=>S.ac.find(a=>a.tail===S.sel)||S.ac[0];
+const awaiting=a=>a.ev.filter(e=>e.options&&!e.reply);
+function toast(m){const t=$('#toast');t.textContent=m;t.className='toast on';clearTimeout(toast.h);toast.h=setTimeout(()=>t.className='toast',2600)}
+function log(a,ev){ev.id=nid();ev.t=Date.now();a.ev.push(ev);save();render()}
+</script>
+<script>
+const LBL={available:['Available','c-available'],maint:['In maintenance','c-maint'],scheduled:['Scheduled','c-scheduled']};
+function render(){
+  const A=S.ac;
+  document.querySelector('.wrap').style.display=S.view==='dash'?'none':'';$('#dashwrap').style.display=S.view==='dash'?'':'none';
+  if(S.view==='dash')renderDash();
+  $('#stats').innerHTML=[
+    ['Aircraft',A.length],['In maintenance',A.filter(a=>a.status==='maint').length],
+    ['Scheduled',A.filter(a=>a.status==='scheduled').length],
+    ['Awaiting owner reply',A.reduce((n,a)=>n+awaiting(a).length,0)]
+  ].map(s=>`<div class="stat"><b>${s[1]}</b><span>${s[0]}</span></div>`).join('');
+  $('#fleet').innerHTML=A.map(a=>{const l=LBL[a.status],w=awaiting(a).length;
+    return `<button class="ac ${a.tail===S.sel?'sel':''}" data-t="${a.tail}"><div class="r1"><b>${a.tail}</b><span><span class="chip ${l[1]}">${l[0]}</span>${w?` <span class="chip c-wait">Awaiting owner</span>`:''}</span></div><div class="r2">${esc(a.type)} · ${esc(a.owner)}</div></button>`}).join('');
+  document.querySelectorAll('.ac').forEach(b=>b.onclick=()=>{S.sel=b.dataset.t;save();render()});
+  const a=cur(),l=LBL[a.status],m=a.status==='maint',av=a.status==='available',sc=a.status==='scheduled';
+  $('#detail').innerHTML=`
+  <div class="detail-h"><div class="t"><h2>${a.tail}</h2><span class="chip ${l[1]}">${l[0]}</span>${awaiting(a).length?'<span class="chip c-wait">Awaiting owner</span>':''}</div>
+   <div class="sub">${esc(a.type)} · Owner: ${esc(a.owner)} &lt;${esc(a.email)}&gt; · Base: ${esc(a.loc)}${sc&&a.next?' · Next maintenance starts '+fmtD(a.next):''}${m&&a.cost!=null?' · Expected cost '+money(a.cost):''}</div>
+   <div class="acts">
+    <button class="btn pri" data-a="maint" ${m?'disabled':''}>🔧 Plane in maintenance</button>
+    <button class="btn" data-a="sched" ${m?'disabled':''}>📅 Schedule maintenance</button>
+    <button class="btn" data-a="parts" ${m?'':'disabled'}>🧰 Send parts options</button>
+    <button class="btn" data-a="upd" ${m?'':'disabled'}>📝 Send update</button>
+    <button class="btn ok" data-a="ret" ${m?'':'disabled'}>✅ Return to service</button>
+    <button class="btn" id="edit">✎ Edit details</button>
+   </div></div>
+  ${tabBar()}<div class="sect">${tabBody(a)}</div>`;
+  document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>compose(b.dataset.a));
+  $('#edit').onclick=editAc;bindExtra();
+  document.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>pick(b.dataset.ev,b.dataset.pick));
+}
+function timeline(a){
+  if(!a.ev.length)return '<div class="empty">No messages yet for this aircraft.<br>Use the buttons above to notify the owner.</div>';
+  return '<ul class="tl">'+[...a.ev].reverse().map(e=>{
+    const k=e.kind==='out'?['k-out','↗']:e.kind==='in'?['k-in','↙']:['k-sys','•'];
+    let opts='';
+    if(e.options){opts='<div class="opts">'+e.options.map(o=>{const ch=e.reply&&e.reply.choice===o.id;
+      return `<div class="opt ${ch?'chosen':''}"><span><b>${esc(o.label)}</b>${o.rec?' <span class="chip c-scheduled">Recommended</span>':''}<small>${esc(o.sub)}</small></span><span>${o.price!=null?'<b>'+money(o.price)+'</b>':''}${ch?' ✓ chosen':''}</span></div>`}).join('')+'</div>';
+      if(!e.reply)opts+=`<div class="demo">Demo: simulate the owner's click from their email<div class="row">${e.options.map(o=>`<button class="btn sm" data-ev="${e.id}" data-pick="${o.id}">Owner picks ${esc(o.label.split(' ·')[0])}</button>`).join('')}</div></div>`;
+      else opts+=`<div class="meta">Owner replied ${fmtT(e.reply.t)}</div>`}
+    return `<li><span class="dot ${k[0]}">${k[1]}</span><div class="ev"><div class="h"><b>${esc(e.title)}</b><span>${fmtT(e.t)}</span></div>${e.to?`<div class="meta">${e.kind==='out'?'To: '+esc(e.to):''}</div>`:''}${e.body?`<pre>${esc(e.body)}</pre>`:''}${opts}</div></li>`}).join('')+'</ul>';
+}
+function pick(id,opt){
+  const a=cur(),e=a.ev.find(x=>x.id===id),o=e.options.find(x=>x.id===opt);
+  e.reply={choice:opt,t:Date.now()};
+  const sched=e.title.startsWith('Maintenance window');
+  if(sched){a.status='scheduled';a.next=e.dates[opt]}
+  a.ev.push({id:nid(),t:Date.now(),kind:'in',title:'Owner replied: '+(sched?'chose '+o.label:'approved '+o.label),body:sched?'Window confirmed: '+o.sub:'Approved at '+money(o.price)+'. Proceed with the order.'});
+  save();render();toast('Owner reply logged');
+}
+function editAc(){
+  const a=cur(),m=$('#modal');
+  m.innerHTML=`<div class="mh"><h3>Edit ${a.tail}</h3><button class="btn sm" id="x">Close</button></div><div class="form" style="grid-template-columns:1fr 1fr">
+  <label>Aircraft type<input id="e-type" value="${esc(a.type)}"></label><label>Base<input id="e-loc" value="${esc(a.loc)}"></label>
+  <label>Owner name<input id="e-owner" value="${esc(a.owner)}"></label><label>Owner email<input id="e-email" type="email" value="${esc(a.email)}"></label></div>
+  <div class="mf"><small></small><button class="btn pri" id="e-save">Save</button></div>`;
+  $('#ov').classList.add('on');
+  $('#x').onclick=()=>$('#ov').classList.remove('on');
+  $('#e-save').onclick=()=>{a.type=$('#e-type').value;a.loc=$('#e-loc').value;a.owner=$('#e-owner').value;a.email=$('#e-email').value;save();$('#ov').classList.remove('on');render()};
+}
+$('#reset').onclick=ev=>{ev.preventDefault();S=seed();save();render()};
+</script>
+<style>
+.nav{display:flex;gap:4px;margin-left:8px}.nav button{background:transparent;border:1px solid rgba(255,255,255,.3);color:inherit;border-radius:8px;padding:5px 12px;cursor:pointer;font-weight:600;font-size:13.5px}
+.nav button.on{background:#fff;color:#12304f}
+@media(prefers-color-scheme:dark){.nav button.on{background:#e6ebf0;color:#0b2036}}
+.tabs{display:flex;gap:2px;padding:0 18px;border-bottom:1px solid var(--line);overflow-x:auto}
+.tab{background:none;border:0;border-bottom:3px solid transparent;padding:11px 12px;cursor:pointer;font-weight:600;color:var(--mut);white-space:nowrap}
+.tab.on{color:var(--ink);border-color:var(--acc)}.tab .n{font-size:11.5px;background:var(--soft);border-radius:99px;padding:1px 7px;margin-left:3px}
+.rowhd{display:flex;justify-content:space-between;align-items:center;margin:16px 0 10px;gap:8px}
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13.5px}
+th{font-size:11.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--mut);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle}.r{text-align:right}td small{color:var(--mut)}
+tr.lk{cursor:pointer}tr.lk:hover{background:var(--soft)}
+.bin{width:100px;border:1px solid var(--line);background:var(--card);border-radius:6px;padding:5px 8px}
+.bar{position:relative;height:10px;background:var(--soft);border-radius:6px;display:flex;min-width:120px;margin-bottom:3px}
+.bar i{display:block;height:100%}.bar i:first-child{border-radius:6px 0 0 6px}
+.bar .a{background:var(--info)}.bar.over .a{background:var(--bad)}
+.bar .c{background:repeating-linear-gradient(45deg,var(--info) 0 3px,transparent 3px 6px);opacity:.6}.bar.over .c{background:repeating-linear-gradient(45deg,var(--bad) 0 3px,transparent 3px 6px)}
+.bar u{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-2px;background:var(--ink);text-decoration:none}
+.meta2{font-size:12.5px;color:var(--mut);margin-top:8px}
+.dashwrap{padding:14px 20px 40px;display:grid;gap:14px}
+@media(max-width:820px){.dashwrap{padding:12px}}
+.dh{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.dh h2{margin:0;font-size:20px}
+.segs{display:flex;gap:4px;flex-wrap:wrap}.seg{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:6px 12px;cursor:pointer;font-weight:600}
+.seg.on{background:var(--navy);color:#fff;border-color:var(--navy)}@media(prefers-color-scheme:dark){.seg.on{color:#0b1218}}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px}.kpi b{font-size:22px;display:block}.kpi span{font-size:12px;color:var(--mut)}
+.pad{padding:14px 16px}.pad h3{font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:var(--mut);margin:0 0 10px}
+.tr{display:grid;grid-template-columns:70px 1fr 150px;gap:10px;align-items:center;margin:8px 0;font-size:13px}
+.leg{display:flex;gap:14px;font-size:12px;color:var(--mut);margin-top:8px;flex-wrap:wrap}.leg i{display:inline-block;width:12px;height:8px;border-radius:2px;margin-right:5px;background:var(--info)}.leg i.h{background:repeating-linear-gradient(45deg,var(--info) 0 3px,transparent 3px 6px);opacity:.6}.leg i.m{width:2px;height:12px;background:var(--ink)}
+</style>
+<script>
+const QS=['2026-Q1','2026-Q2','2026-Q3','2026-Q4'];
+const CATS=['Inspection','Repair','AOG','Avionics','Engine','Interior / paint','Owner request','Other'];
+const qOf=d=>{const x=new Date(d+'T12:00:00');return x.getFullYear()+'-Q'+(Math.floor(x.getMonth()/3)+1)};
+const qLbl=q=>q.replace('-',' ');
+const money2=n=>(n<0?'−':'')+money(Math.abs(n));
+const fmtY=s=>new Date(s+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
+const pct=(x,b)=>b?Math.round(x/b*100):0;
+function spend(a,q){let act=0,com=0;(a.wo||[]).forEach(w=>{if(qOf(w.date)!==q)return;if(w.status==='open')com+=+w.cost||0;else act+=+w.cost||0});
+  const b=a.budget&&a.budget[q];return {act,com,bud:(b===undefined||b===null||b==='')?null:+b}}
+function health(sp){if(sp.bud==null)return(sp.act+sp.com)>0?['No budget','c-wait']:['—',''];const p=(sp.act+sp.com)/sp.bud;return p>1?['Over budget','c-maint']:p>=.8?['Watch','c-wait']:['On track','c-available']}
+function bar(sp){const used=sp.act+sp.com,sc=Math.max(sp.bud||0,used,1),w=v=>(v/sc*100).toFixed(1)+'%';
+  return `<div class="bar ${sp.bud!=null&&used>sp.bud?'over':''}"><i class="a" style="width:${w(sp.act)}"></i><i class="c" style="width:${w(sp.com)}"></i>${sp.bud?`<u style="left:${w(sp.bud)}"></u>`:''}</div>`}
+const catOf=r=>({'Scheduled inspection':'Inspection','AOG – aircraft on ground':'AOG','Owner-requested work':'Owner request'}[r]||'Repair');
+function nextNo(a){return 'WO-'+String(a.wo.length+1).padStart(3,'0')}
+function openWo(a,desc,reason,cost){a.wo.push({id:nid(),no:nextNo(a),date:today(),desc:((desc||'').split('\n')[0]).slice(0,90)||reason,cat:catOf(reason),cost:+cost||0,status:'open',inv:''})}
+function syncWo(a){const w=a.wo.find(x=>x.status==='open');if(w&&a.cost!=null)w.cost=+a.cost}
+function closeWo(a,cost){let w=a.wo.find(x=>x.status==='open');
+  if(!w){if(cost==='')return;w={id:nid(),no:nextNo(a),date:today(),desc:'Maintenance',cat:'Repair',cost:0,status:'open',inv:''};a.wo.push(w)}
+  if(cost!=='')w.cost=+cost;w.status='closed'}
+function tabBar(){const a=cur();const T=[['msg','Messages',a.ev.length],['wo','Work orders',a.wo.length],['bud','Budget','']];
+  return '<div class="tabs">'+T.map(t=>`<button class="tab ${S.tab===t[0]?'on':''}" data-tab="${t[0]}">${t[1]}${t[2]!==''?` <span class="n">${t[2]}</span>`:''}</button>`).join('')+'</div>'}
+function tabBody(a){return S.tab==='wo'?woTab(a):S.tab==='bud'?budTab(a):'<h3>Owner communication log</h3>'+timeline(a)}
+function woTab(a){
+  const rows=[...a.wo].sort((x,y)=>y.date.localeCompare(x.date)),closed=a.wo.filter(w=>w.status==='closed').reduce((t,w)=>t+(+w.cost||0),0);
+  return `<div class="rowhd"><h3 style="margin:0">Work order history</h3><button class="btn sm" id="addwo">+ Add work order</button></div>`+
+  (rows.length?`<div class="tw"><table><thead><tr><th>WO #</th><th>Date</th><th>Description</th><th>Category</th><th>Invoice</th><th class="r">Amount</th><th>Status</th></tr></thead><tbody>${rows.map(w=>`<tr><td>${esc(w.no)}</td><td>${fmtY(w.date)}</td><td>${esc(w.desc)}${w.sample?' <span class="chip c-wait">sample</span>':''}</td><td>${esc(w.cat)}</td><td>${esc(w.inv||'—')}</td><td class="r">${money(w.cost)}${w.status==='open'?' <small>est.</small>':''}</td><td><span class="chip ${w.status==='open'?'c-maint':'c-available'}">${w.status==='open'?'Open':'Closed'}</span></td></tr>`).join('')}</tbody></table></div><div class="meta2">Closed work orders total ${money(closed)}. Opening a maintenance email creates an open work order; Return to service closes it.</div>`:'<div class="empty">No work orders yet.</div>');
+}
+function budTab(a){
+  return `<h3>Quarterly budget vs spend · 2026</h3><div class="tw"><table><thead><tr><th>Quarter</th><th>Budget</th><th>Spent</th><th>Committed</th><th>Remaining</th><th>Used</th></tr></thead><tbody>${QS.map(q=>{const sp=spend(a,q),u=sp.act+sp.com,h=health(sp);
+  return `<tr><td>${qLbl(q)}</td><td><input class="bin" type="number" min="0" step="500" data-bq="${q}" value="${sp.bud==null?'':sp.bud}" placeholder="Set budget"></td><td>${money(sp.act)}</td><td>${money(sp.com)}</td><td>${sp.bud==null?'—':money2(sp.bud-u)}</td><td style="min-width:150px">${bar(sp)}<small>${sp.bud?pct(u,sp.bud)+'% · ':''}${h[0]}</small></td></tr>`}).join('')}</tbody></table></div><div class="meta2">Spent = closed work orders. Committed = open work orders at their expected cost. Each work order counts in the quarter of its date.</div>`;
+}
+function renderDash(){
+  const q=S.q,rows=S.ac.map(a=>({a,sp:spend(a,q)})).sort((x,y)=>{const f=r=>r.sp.bud?(r.sp.act+r.sp.com)/r.sp.bud:-1;return f(y)-f(x)});
+  const tot=sps=>sps.reduce((t,s)=>({bud:t.bud+(s.bud||0),act:t.act+s.act,com:t.com+s.com}),{bud:0,act:0,com:0});
+  const T=tot(rows.map(r=>r.sp)),used=T.act+T.com;
+  const flag=rows.filter(r=>['Over budget','Watch','No budget'].includes(health(r.sp)[0])).length;
+  const kp=[['Budget',money(T.bud)],['Spent',money(T.act)],['Committed (open)',money(T.com)],['Remaining',money2(T.bud-used)],['Budget used',T.bud?pct(used,T.bud)+'%':'—'],['Need attention',flag]];
+  const tr=QS.map(x=>({x,t:tot(S.ac.map(a=>spend(a,x)))}));
+  $('#dashwrap').innerHTML=`<div class="dh"><h2>Spend vs budget · ${qLbl(q)}</h2><div class="segs">${QS.map(x=>`<button class="seg ${x===q?'on':''}" data-q="${x}">${qLbl(x)}</button>`).join('')}</div></div>
+  <div class="kpis">${kp.map(k=>`<div class="kpi"><b>${k[1]}</b><span>${k[0]}</span></div>`).join('')}</div>
+  <div class="panel pad"><h3>By aircraft · sorted by % of budget used</h3><div class="tw"><table><thead><tr><th>Aircraft</th><th class="r">Budget</th><th class="r">Spent</th><th class="r">Committed</th><th class="r">Remaining</th><th>Used</th><th>Status</th></tr></thead><tbody>${rows.map(r=>{const sp=r.sp,u=sp.act+sp.com,h=health(sp);
+    return `<tr class="lk" data-open="${r.a.tail}"><td><b>${r.a.tail}</b><br><small>${esc(r.a.type)} · ${esc(r.a.owner)}</small></td><td class="r">${sp.bud==null?'—':money(sp.bud)}</td><td class="r">${money(sp.act)}</td><td class="r">${money(sp.com)}</td><td class="r">${sp.bud==null?'—':money2(sp.bud-u)}</td><td style="min-width:150px">${bar(sp)}<small>${sp.bud?pct(u,sp.bud)+'%':''}</small></td><td>${h[1]?`<span class="chip ${h[1]}">${h[0]}</span>`:h[0]}</td></tr>`}).join('')}</tbody></table></div>
+  <div class="leg"><span><i></i>Spent</span><span><i class="h"></i>Committed (open work orders)</span><span><i class="m"></i>Budget line</span></div></div>
+  <div class="panel pad"><h3>Fleet total by quarter</h3>${tr.map(o=>`<div class="tr"><b>${qLbl(o.x)}</b>${bar(o.t)}<span>${money(o.t.act+o.t.com)} of ${o.t.bud?money(o.t.bud):'—'}</span></div>`).join('')}</div>
+  <div class="meta2">Click an aircraft to open its budget. Sample budgets and work orders for the demo.</div>`;
+}
+function addWo(){
+  const a=cur(),m=$('#modal');
+  m.innerHTML=`<div class="mh"><h3>Add work order · ${a.tail}</h3><button class="btn sm" id="x">Close</button></div><div class="form" style="grid-template-columns:1fr 1fr">
+  <label>Date<input type="date" id="w-date" value="${today()}"></label><label>Category<select id="w-cat">${CATS.map(c=>`<option>${c}</option>`).join('')}</select></label>
+  <label style="grid-column:1/-1">Description<input id="w-desc" placeholder="e.g. Replace left main tire"></label>
+  <label>Amount ($)<input type="number" min="0" id="w-amt"></label><label>Invoice #<input id="w-inv" placeholder="optional"></label>
+  <label>Status<select id="w-st"><option value="closed">Closed (invoiced)</option><option value="open">Open (in progress)</option></select></label></div>
+  <div class="mf"><small>Counts toward the quarter of its date.</small><button class="btn pri" id="w-save">Save</button></div>`;
+  $('#ov').classList.add('on');
+  $('#x').onclick=()=>$('#ov').classList.remove('on');
+  $('#w-save').onclick=()=>{const d=$('#w-desc').value.trim();if(!d){toast('Add a description');return}
+    a.wo.push({id:nid(),no:nextNo(a),date:$('#w-date').value||today(),desc:d,cat:$('#w-cat').value,cost:+$('#w-amt').value||0,status:$('#w-st').value,inv:$('#w-inv').value.trim()});
+    save();$('#ov').classList.remove('on');render();toast('Work order added')};
+}
+function bindExtra(){
+  document.querySelectorAll('.nav button').forEach(b=>{b.classList.toggle('on',b.dataset.view===S.view);b.onclick=()=>{S.view=b.dataset.view;save();render()}});
+  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{S.tab=b.dataset.tab;save();render()});
+  const aw=$('#addwo');if(aw)aw.onclick=addWo;
+  document.querySelectorAll('[data-bq]').forEach(i=>i.onchange=()=>{const a=cur();if(i.value==='')delete a.budget[i.dataset.bq];else a.budget[i.dataset.bq]=Math.max(0,+i.value);save();render()});
+  document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{S.q=b.dataset.q;save();render()});
+  document.querySelectorAll('[data-open]').forEach(r=>r.onclick=()=>{S.sel=r.dataset.open;S.view='fleet';S.tab='bud';save();render();window.scrollTo(0,0)});
+}
+</script>
+<script>
+function compose(type){
+  const a=cur(),first=a.owner.split(' ')[0].replace(/,$/,'');
+  const st={reason:'Unscheduled discrepancy',desc:'',eta:addDays(5),loc:a.loc,
+    dates:[{d:addDays(3),n:3},{d:addDays(10),n:3},{d:addDays(17),n:3}],
+    part:'',parts:[{l:'New OEM',pn:'',c:'New',p:'',lead:''},{l:'Overhauled',pn:'',c:'Overhauled',p:'',lead:''}],rec:-1,
+    prog:'In work',note:'',cost:((type==='upd'||type==='ret')&&a.cost!=null)?a.cost:''};
+  const T={maint:'Plane in maintenance',sched:'Schedule maintenance',parts:'Send parts options',upd:'Send progress update',ret:'Return to service'}[type];
+  const costLine=()=>{
+    if(st.cost==='')return 'Expected cost: '+(a.cost!=null?money(a.cost)+' (unchanged)':'still being determined');
+    if(a.cost==null)return 'Expected cost: '+money(st.cost);
+    if(+st.cost===+a.cost)return 'Expected cost: '+money(st.cost)+' (unchanged)';
+    const d=st.cost-a.cost;return 'Updated expected cost: '+money(st.cost)+' (was '+money(a.cost)+', '+(d>0?'up ':'down ')+money(Math.abs(d))+')';
+  };
+  const hello=`Hi ${first},\n\n`,sign=`\n\n${ME}`;
+  function build(){
+    if(type==='maint')return {sub:`${a.tail} is now in maintenance – ${st.reason}`,body:hello+`${a.tail} has been placed in maintenance at ${st.loc}.\n\nReason: ${st.reason}\nDetails: ${st.desc||'(add a description)'}\nEstimated return: ${fmtD(st.eta)}\nExpected cost: ${st.cost===''?'to be determined – I will confirm once the shop has inspected':money(st.cost)}\n\nI'll send parts options and updates as we go.`+sign};
+    if(type==='sched')return {sub:`${a.tail} – maintenance window options`,body:hello+`${a.tail} needs maintenance. ${st.desc||'(add a description)'}\n\nWhich window works best for you?\n`+st.dates.map((x,i)=>`\n  Option ${'ABCDE'[i]}: ${fmtD(x.d)} – ${fmtD(iso(new Date(x.d+'T12:00:00').getTime()+(x.n-1)*DAY))} (${x.n} day${x.n>1?'s':''} down)`).join('')+`\n\nReply here or tap your choice and I'll lock it in.`+sign};
+    if(type==='parts')return {sub:`${a.tail} – parts options: ${st.part||'(part)'}`,body:hello+`${st.desc||'(add context)'}\n\nOptions for ${st.part||'(part)'}:\n`+st.parts.map((x,i)=>`\n  ${'ABCDE'[i]}. ${x.l} – ${x.pn?'P/N '+x.pn+', ':''}${x.c}, ${money(x.p)}, ${x.lead||'?'} days lead${st.rec===i?'  ← my recommendation':''}`).join('')+`\n\nLet me know which you'd like and I'll order it.`+sign};
+    if(type==='upd')return {sub:`${a.tail} – update: ${st.prog}`,body:hello+`${st.desc||'(add an update)'}\n\nStatus: ${st.prog}\nEstimated return: ${fmtD(st.eta)}\n${costLine()}`+sign};
+    return {sub:`${a.tail} is back in service`,body:hello+`${a.tail} has been released from maintenance and is ready to fly.\n\n${st.desc||''}\n\nFinal cost: ${st.cost===''?'invoice to follow':money(st.cost)}`+sign};
+  }
+  const fld=(l,h)=>`<label>${l}${h}</label>`;
+  function form(){
+    const desc=ph=>fld('Description (you write this part)',`<textarea id="f-desc" placeholder="${ph}">${esc(st.desc)}</textarea>`);
+    let h='';
+    if(type==='maint')h=fld('Reason',`<select id="f-reason">${['Unscheduled discrepancy','Scheduled inspection','AOG – aircraft on ground','Owner-requested work'].map(r=>`<option ${r===st.reason?'selected':''}>${r}</option>`).join('')}</select>`)+desc('What was found, what happens next')+fld('Location',`<input id="f-loc" value="${esc(st.loc)}">`)+fld('Estimated return',`<input type="date" id="f-eta" value="${st.eta}">`)+fld('Expected cost ($)',`<input type="number" min="0" step="50" id="f-cost" value="${st.cost}" placeholder="${type==='upd'&&a.cost!=null?'Currently '+money(a.cost):'Leave blank if TBD'}">`);
+    if(type==='sched')h=desc('What work is needed and why')+`<div><div style="font-size:12.5px;font-weight:600;color:var(--mut);margin-bottom:6px">Downtime options for the owner</div><div class="rows">${st.dates.map((x,i)=>`<div class="rw d"><input type="date" data-d="${i}" value="${x.d}"><input type="number" min="1" data-n="${i}" value="${x.n}" title="days down"><button class="btn sm" data-rm="${i}" ${st.dates.length<2?'disabled':''}>✕</button></div>`).join('')}</div><button class="btn sm" id="add" style="margin-top:8px" ${st.dates.length>=5?'disabled':''}>+ Add option</button></div>`;
+    if(type==='parts')h=fld('Part / discrepancy',`<input id="f-part" value="${esc(st.part)}" placeholder="e.g. Main gear actuator">`)+desc('Why this part, anything the owner should know')+`<div><div style="font-size:12.5px;font-weight:600;color:var(--mut);margin-bottom:6px">Choices</div><div class="rows">${st.parts.map((x,i)=>`<div class="rw p"><input data-p="l" data-i="${i}" value="${esc(x.l)}" placeholder="Label"><input data-p="pn" data-i="${i}" value="${esc(x.pn)}" placeholder="P/N"><select data-p="c" data-i="${i}">${['New','Overhauled','Serviceable','Used'].map(c=>`<option ${c===x.c?'selected':''}>${c}</option>`).join('')}</select><input type="number" data-p="p" data-i="${i}" value="${x.p}" placeholder="$"><input type="number" data-p="lead" data-i="${i}" value="${x.lead}" placeholder="days"><button class="btn sm" data-rmp="${i}" ${st.parts.length<2?'disabled':''}>✕</button></div><label class="rec"><input type="radio" name="rec" data-rec="${i}" ${st.rec===i?'checked':''} style="width:auto"> Recommend this one</label>`).join('')}</div><button class="btn sm" id="addp" style="margin-top:8px" ${st.parts.length>=5?'disabled':''}>+ Add choice</button></div>`;
+    if(type==='upd')h=fld('Status',`<select id="f-prog">${['Inspection','Awaiting parts','In work','Test flight','Ready for pickup'].map(r=>`<option ${r===st.prog?'selected':''}>${r}</option>`).join('')}</select>`)+desc('What changed since the last update')+fld('Estimated return',`<input type="date" id="f-eta" value="${st.eta}">`)+fld('Expected cost ($)',`<input type="number" min="0" step="50" id="f-cost" value="${st.cost}" placeholder="${type==='upd'&&a.cost!=null?'Currently '+money(a.cost):'Leave blank if TBD'}">`);
+    if(type==='ret')h=desc('Work performed, squawks closed, anything to know before flying')+fld('Final cost ($)',`<input type="number" min="0" step="50" id="f-cost" value="${st.cost}" placeholder="Leave blank if invoice to follow">`);
+    return h;
+  }
+  const m=$('#modal');
+  function draw(keep){
+    const b=build();
+    m.innerHTML=`<div class="mh"><h3>${T} · ${a.tail}</h3><button class="btn sm" id="x">Close</button></div>
+    <div class="mb"><div class="form" id="form">${form()}${fld('Subject',`<input id="f-sub" value="${esc(st.sub!=null?st.sub:b.sub)}">`)}</div>
+    <div class="pv"><div class="lbl">Email preview</div><div class="mail"><div class="hd">From: <b>${ME} (your email)</b><br>To: <b>${esc(a.email)}</b><br>Subject: <b id="pv-sub">${esc(st.sub!=null?st.sub:b.sub)}</b></div><pre id="pv-body">${esc(b.body)}</pre></div></div></div>
+    <div class="mf"><small>Sends from your own email and is saved to ${a.tail}'s log.</small><button class="btn pri" id="send">Send to owner</button></div>`;
+    wire(keep);
+  }
+  function upd(){const b=build();$('#pv-body').textContent=b.body;if(st.sub==null)$('#f-sub').value=b.sub;$('#pv-sub').textContent=st.sub!=null?st.sub:b.sub}
+  function wire(){
+    $('#x').onclick=close;
+    const on=(id,fn)=>{const e=$(id);if(e)e.oninput=()=>{fn(e.value);upd()}};
+    on('#f-desc',v=>st.desc=v);on('#f-reason',v=>st.reason=v);on('#f-loc',v=>st.loc=v);on('#f-eta',v=>st.eta=v||st.eta);on('#f-part',v=>st.part=v);on('#f-cost',v=>st.cost=v===''?'':+v);on('#f-prog',v=>st.prog=v);
+    $('#f-sub').oninput=e=>{st.sub=e.target.value;$('#pv-sub').textContent=st.sub};
+    document.querySelectorAll('[data-d]').forEach(e=>e.oninput=()=>{st.dates[+e.dataset.d].d=e.value||st.dates[+e.dataset.d].d;upd()});
+    document.querySelectorAll('[data-n]').forEach(e=>e.oninput=()=>{st.dates[+e.dataset.n].n=Math.max(1,+e.value||1);upd()});
+    document.querySelectorAll('[data-p]').forEach(e=>e.oninput=()=>{const x=st.parts[+e.dataset.i];x[e.dataset.p]=e.dataset.p==='p'?+e.value:e.value;upd()});
+    document.querySelectorAll('[data-rec]').forEach(e=>e.onchange=()=>{st.rec=+e.dataset.rec;upd()});
+    document.querySelectorAll('[data-rm]').forEach(e=>e.onclick=()=>{st.dates.splice(+e.dataset.rm,1);draw()});
+    document.querySelectorAll('[data-rmp]').forEach(e=>e.onclick=()=>{st.parts.splice(+e.dataset.rmp,1);if(st.rec>=st.parts.length)st.rec=-1;draw()});
+    const ad=$('#add');if(ad)ad.onclick=()=>{st.dates.push({d:addDays(24),n:3});draw()};
+    const ap=$('#addp');if(ap)ap.onclick=()=>{st.parts.push({l:'Option',pn:'',c:'New',p:'',lead:''});draw()};
+    $('#send').onclick=send;
+  }
+  function send(){
+    const b=build(),sub=st.sub!=null?st.sub:b.sub;
+    if(type!=='parts'||true){if(!st.desc.trim()&&type!=='ret'){toast('Add a description first');$('#f-desc')&&$('#f-desc').focus();return}}
+    if(type==='parts'&&!st.part.trim()){toast('Name the part');return}
+    const ev={kind:'out',title:sub,to:a.email,body:b.body.replace(/^Hi [^\n]*\n\n/,'').replace(new RegExp('\\n\\n'+ME+'$'),'')};
+    ev.body=b.body;
+    if(type==='maint'){a.status='maint';a.loc=st.loc;a.cost=st.cost===''?null:+st.cost;openWo(a,st.desc,st.reason,a.cost)}
+    if(type==='sched'){ev.options=st.dates.map((x,i)=>({id:'abcde'[i],label:'Option '+'ABCDE'[i],sub:fmtD(x.d)+' – '+fmtD(iso(new Date(x.d+'T12:00:00').getTime()+(x.n-1)*DAY))+' ('+x.n+'d)'}));ev.dates={};st.dates.forEach((x,i)=>ev.dates['abcde'[i]]=x.d);ev.title='Maintenance window options: '+(st.desc.slice(0,40)||'maintenance')}
+    if(type==='parts'){ev.options=st.parts.map((x,i)=>({id:'abcde'[i],label:'ABCDE'[i]+' · '+x.l,sub:[x.pn&&'P/N '+x.pn,x.c,(x.lead||'?')+' days lead'].filter(Boolean).join(' · '),price:x.p||0,rec:st.rec===i?1:0}));ev.title='Parts options: '+st.part;ev.body=hello+st.desc+sign}
+    if(type==='sched')ev.body=hello+'Maintenance is needed on '+a.tail+'. '+st.desc+'\n\nWhich window works best for you?'+sign;
+    if(type==='upd'){ev.title='Update – '+st.prog+(st.cost!==''&&a.cost!=null&&+st.cost!==+a.cost?' · cost '+(st.cost>a.cost?'up':'down'):'');if(st.cost!==''){a.cost=+st.cost;syncWo(a)}}
+    if(type==='ret'){closeWo(a,st.cost);a.status='available';a.cost=null;ev.title='Returned to service'}
+    log(a,ev);close();toast('Email sent to '+a.owner.split(' ')[0]+' and logged');
+  }
+  function close(){$('#ov').classList.remove('on')}
+  $('#ov').onclick=e=>{if(e.target.id==='ov')close()};
+  document.onkeydown=e=>{if(e.key==='Escape')close()};
+  $('#ov').classList.add('on');draw();
+}
+render();
+</script>
+</body>
+</html>
