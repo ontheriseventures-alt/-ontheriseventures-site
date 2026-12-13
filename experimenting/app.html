@@ -154,7 +154,7 @@ function render(){
     ['Awaiting owner reply',A.reduce((n,a)=>n+awaiting(a).length,0)]
   ].map(s=>`<div class="stat"><b>${s[1]}</b><span>${s[0]}</span></div>`).join('');
   $('#fleet').innerHTML=A.map(a=>{const l=LBL[a.status],w=awaiting(a).length;
-    return `<button class="ac ${a.tail===S.sel?'sel':''}" data-t="${a.tail}"><div class="r1"><b>${a.tail}</b><span><span class="chip ${l[1]}">${l[0]}</span>${w?` <span class="chip c-wait">Awaiting owner</span>`:''}</span></div><div class="r2">${esc(a.type)} · ${esc(a.owner)}</div></button>`}).join('');
+    return `<button class="ac ${a.tail===S.sel?'sel':''}" data-t="${a.tail}"><div class="r1"><b>${a.tail}</b><span><span class="chip ${l[1]}">${l[0]}</span>${w?` <span class="chip c-wait">Awaiting owner</span>`:''}</span></div><div class="r2">${esc(a.type)} · ${esc(a.owner)}</div><div class="r2 ${isStale(a)?'stale':''}">Last update: ${lastTxt(a)}</div></button>`}).join('');
   document.querySelectorAll('.ac').forEach(b=>b.onclick=()=>{S.sel=b.dataset.t;save();render()});
   const a=cur(),l=LBL[a.status],m=a.status==='maint',av=a.status==='available',sc=a.status==='scheduled';
   $('#detail').innerHTML=`
@@ -222,7 +222,7 @@ tr.lk{cursor:pointer}tr.lk:hover{background:var(--soft)}
 .bar .a{background:var(--info)}.bar.over .a{background:var(--bad)}
 .bar .c{background:repeating-linear-gradient(45deg,var(--info) 0 3px,transparent 3px 6px);opacity:.6}.bar.over .c{background:repeating-linear-gradient(45deg,var(--bad) 0 3px,transparent 3px 6px)}
 .bar u{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-2px;background:var(--ink);text-decoration:none}
-.meta2{font-size:12.5px;color:var(--mut);margin-top:8px}
+.stale{color:var(--warn)!important;font-weight:600}.meta2{font-size:12.5px;color:var(--mut);margin-top:8px}
 .dashwrap{padding:14px 20px 40px;display:grid;gap:14px}
 @media(max-width:820px){.dashwrap{padding:12px}}
 .dh{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.dh h2{margin:0;font-size:20px}
@@ -248,6 +248,10 @@ function health(sp){if(sp.bud==null)return(sp.act+sp.com)>0?['No budget','c-wait
 function bar(sp){const used=sp.act+sp.com,sc=Math.max(sp.bud||0,used,1),w=v=>(v/sc*100).toFixed(1)+'%';
   return `<div class="bar ${sp.bud!=null&&used>sp.bud?'over':''}"><i class="a" style="width:${w(sp.act)}"></i><i class="c" style="width:${w(sp.com)}"></i>${sp.bud?`<u style="left:${w(sp.bud)}"></u>`:''}</div>`}
 const catOf=r=>({'Scheduled inspection':'Inspection','AOG – aircraft on ground':'AOG','Owner-requested work':'Owner request'}[r]||'Repair');
+function lastUpd(a){const t=a.ev.filter(e=>e.kind==='out').map(e=>e.t);return t.length?Math.max(...t):null}
+function lastTxt(a){const t=lastUpd(a);if(t==null)return 'no updates sent yet';const h=Math.floor((Date.now()-t)/36e5);
+  if(h<1)return 'under 1 hour ago';if(h<48)return h+(h===1?' hour':' hours')+' ago';const d=Math.floor(h/24);return d+' days ago'}
+function isStale(a){const t=lastUpd(a);return a.status==='maint'&&(t==null||Date.now()-t>=48*36e5)}
 function nextNo(a){return 'WO-'+String(a.wo.length+1).padStart(3,'0')}
 function openWo(a,desc,reason,cost){a.wo.push({id:nid(),no:nextNo(a),date:today(),desc:((desc||'').split('\n')[0]).slice(0,90)||reason,cat:catOf(reason),cost:+cost||0,status:'open',inv:''})}
 function syncWo(a){const w=a.wo.find(x=>x.status==='open');if(w&&a.cost!=null)w.cost=+a.cost}
@@ -275,11 +279,11 @@ function renderDash(){
   const tr=QS.map(x=>({x,t:tot(S.ac.map(a=>spend(a,x)))}));
   $('#dashwrap').innerHTML=`<div class="dh"><h2>Spend vs budget · ${qLbl(q)}</h2><div class="segs">${QS.map(x=>`<button class="seg ${x===q?'on':''}" data-q="${x}">${qLbl(x)}</button>`).join('')}</div></div>
   <div class="kpis">${kp.map(k=>`<div class="kpi"><b>${k[1]}</b><span>${k[0]}</span></div>`).join('')}</div>
-  <div class="panel pad"><h3>By aircraft · sorted by % of budget used</h3><div class="tw"><table><thead><tr><th>Aircraft</th><th class="r">Budget</th><th class="r">Spent</th><th class="r">Committed</th><th class="r">Remaining</th><th>Used</th><th>Status</th></tr></thead><tbody>${rows.map(r=>{const sp=r.sp,u=sp.act+sp.com,h=health(sp);
-    return `<tr class="lk" data-open="${r.a.tail}"><td><b>${r.a.tail}</b><br><small>${esc(r.a.type)} · ${esc(r.a.owner)}</small></td><td class="r">${sp.bud==null?'—':money(sp.bud)}</td><td class="r">${money(sp.act)}</td><td class="r">${money(sp.com)}</td><td class="r">${sp.bud==null?'—':money2(sp.bud-u)}</td><td style="min-width:150px">${bar(sp)}<small>${sp.bud?pct(u,sp.bud)+'%':''}</small></td><td>${h[1]?`<span class="chip ${h[1]}">${h[0]}</span>`:h[0]}</td></tr>`}).join('')}</tbody></table></div>
+  <div class="panel pad"><h3>By aircraft · sorted by % of budget used</h3><div class="tw"><table><thead><tr><th>Aircraft</th><th class="r">Budget</th><th class="r">Spent</th><th class="r">Committed</th><th class="r">Remaining</th><th>Used</th><th>Status</th><th>Last update</th></tr></thead><tbody>${rows.map(r=>{const sp=r.sp,u=sp.act+sp.com,h=health(sp);
+    return `<tr class="lk" data-open="${r.a.tail}"><td><b>${r.a.tail}</b><br><small>${esc(r.a.type)} · ${esc(r.a.owner)}</small></td><td class="r">${sp.bud==null?'—':money(sp.bud)}</td><td class="r">${money(sp.act)}</td><td class="r">${money(sp.com)}</td><td class="r">${sp.bud==null?'—':money2(sp.bud-u)}</td><td style="min-width:150px">${bar(sp)}<small>${sp.bud?pct(u,sp.bud)+'%':''}</small></td><td>${h[1]?`<span class="chip ${h[1]}">${h[0]}</span>`:h[0]}</td><td class="${isStale(r.a)?'stale':''}">${lastTxt(r.a)}</td></tr>`}).join('')}</tbody></table></div>
   <div class="leg"><span><i></i>Spent</span><span><i class="h"></i>Committed (open work orders)</span><span><i class="m"></i>Budget line</span></div></div>
   <div class="panel pad"><h3>Fleet total by quarter</h3>${tr.map(o=>`<div class="tr"><b>${qLbl(o.x)}</b>${bar(o.t)}<span>${money(o.t.act+o.t.com)} of ${o.t.bud?money(o.t.bud):'—'}</span></div>`).join('')}</div>
-  <div class="meta2">Click an aircraft to open its budget. Sample budgets and work orders for the demo.</div>`;
+  <div class="meta2">Click an aircraft to open its budget. Last update = time since your last email to the owner; orange means in maintenance with no update for 2+ days. Sample budgets and work orders for the demo.</div>`;
 }
 function addWo(){
   const a=cur(),m=$('#modal');
