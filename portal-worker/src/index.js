@@ -1,5 +1,5 @@
 // Owner communications portal API. Every /api/* call needs a valid Cloudflare Access login.
-import { buildQuotePdf, buildAuthorizationPdf } from './pdf.js';
+import { buildAuthorizationPdf } from './pdf.js';
 import { fileToDrive } from './drive.js';
 const enc = new TextEncoder(), dec = new TextDecoder();
 const MAX_SENDS_PER_HOUR = 30;
@@ -111,6 +111,9 @@ const sha256 = async t => Array.from(new Uint8Array(await crypto.subtle.digest('
 const etTime = t => new Date(t).toLocaleString('en-US', { timeZone: 'America/New_York', dateStyle: 'medium', timeStyle: 'long' });
 const CONSENT = 'By typing my name and selecting "Sign and approve", I approve this and authorize the work described. I agree that my typed name is my electronic signature and has the same effect as a handwritten signature.';
 
+// Work order numbers are the tail number then the portal's work order number, e.g. N727CD-005.
+const woNumber = (tail, wo) => typeof wo === 'string' && wo.startsWith(tail + '-') && /^\d{3,6}$/.test(wo.slice(tail.length + 1)) ? wo : null;
+
 function receiptText(row, id, d, o, q) {
   const r = d.reply;
   return `Electronic approval receipt\n\nAircraft: ${row.tail}\nItem: ${d.title || ''}\nSelection: ${o.label}${o.sub ? ' (' + o.sub + ')' : ''}\n${q ? (d.authorization && d.authorization.noApproval ? 'Authorized total (auto-approved under ' + money(d.authorization.limit) + '): ' : 'Approved quote total: ') + money(q.total) + '\n' : ''}\nSigned by: ${r.signer} (typed electronic signature)\nDate and time: ${etTime(r.t)} (${new Date(r.t).toISOString()} UTC)\nIP address: ${r.ip || 'unknown'}\nReference: ${id}-${(r.hash || '').slice(0, 12)}\n`;
@@ -118,7 +121,7 @@ function receiptText(row, id, d, o, q) {
 
 async function replyRoute(req, env, url) {
   const bad = () => page('Link not valid', '<h1>This link is not valid</h1><p>It may have been copied incompletely. Please reply to the email instead.</p>', 404);
-  const m = url.pathname.match(/^\/r\/([A-Za-z0-9_-]{3,40})\/([a-e])\/([A-Za-z0-9_-]{20,64})$/);
+  const m = url.pathname.match(/^\/r\/([A-Za-z0-9_-]{3,40})\/([a-f])\/([A-Za-z0-9_-]{20,64})$/);
   if (!m || !env.REPLY_SECRET || (req.method !== 'GET' && req.method !== 'POST')) return bad();
   const [, id, opt, sig] = m;
   if (!ctEq(sig, await sign(env, id, opt))) return bad();
@@ -204,8 +207,8 @@ export default {
         if (!env.REPLY_SECRET) return fail('REPLY_SECRET is not set on the Worker.', 500);
         if (!/^[A-Za-z0-9_-]{3,40}$/.test(o.eventId || '')) return fail('Bad event id');
         const u = new URL(req.url), origin = dev(env) ? u.origin : 'https://' + u.host, links = [], anchors = [];
-        for (const op of ev.options.slice(0, 5)) {
-          if (!/^[a-e]$/.test(op.id)) return fail('Bad option');
+        for (const op of ev.options.slice(0, 6)) {
+          if (!/^[a-f]$/.test(op.id)) return fail('Bad option');
           const name = String(op.label).slice(0, 80) + (op.sub ? ' - ' + String(op.sub).slice(0, 120) : '');
           const url = origin + '/r/' + o.eventId + '/' + op.id + '/' + await sign(env, o.eventId, op.id);
           links.push('  ' + name + '\n  ' + url);
@@ -224,7 +227,8 @@ export default {
         const items = qi.map(i => ({ d: i.d, a: Math.round(i.a * 100) / 100 }));
         return { items, total: Math.round(items.reduce((t, i) => t + i.a, 0) * 100) / 100 };
       };
-      // The PDF is built here from the data (never trust a file from the browser), attached, and a copy is filed in Drive.
+      // An authorization PDF is built here from the data (never trust the browser's copy), attached, and filed in Drive.
+      // A quote gets no PDF of ours: the figures are in the email text, and a vendor's PDF is attached by hand.
       let pdf = null, quote = null, authorization = null;
       if (auto) {
         // Authorization with no owner approval: only allowed under the limit, and the limit is enforced here, not in the page.
@@ -235,19 +239,17 @@ export default {
         if (ci.total >= lim) return fail('This is ' + fmt2(ci.total) + '. Work of ' + money(lim) + ' or more needs the owner\'s approval: use Schedule maintenance to send a quote for approval.', 422);
         const start = /^\d{4}-\d{2}-\d{2}$/.test(au.start || '') ? au.start : '', days = Math.round(Number(au.days));
         if (!start || !(days >= 1 && days <= 365)) return fail('Add a planned start date and number of days.');
-        const number = 'WOA-' + o.tail + '-' + day.replace(/-/g, '') + '-' + o.eventId.replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toUpperCase();
+        const number = woNumber(o.tail, au.wo);
+        if (!number) return fail('Reload the portal page, then send this again.');
         const bytes = buildAuthorizationPdf({ number, tail: o.tail, owner: ac.owner, date: fmtDay(day), window: fmtDay(start) + ' for ' + days + ' day' + (days > 1 ? 's' : ''), description: String(au.desc || '').slice(0, 4000),
           items: ci.items, total: ci.total, fmt: fmt2, noApproval: true, limit: lim, issuedBy: who.email });
-        pdf = { name: `${o.tail} Work Order Authorization ${day} (auto-approved ${lim % 1000 === 0 ? 'under' + lim / 1000 + 'k' : 'under' + lim}).pdf`, bytes, type: 'application/pdf' };
+        pdf = { name: `${number} Work Order Authorization ${day} (auto-approved ${lim % 1000 === 0 ? 'under' + lim / 1000 + 'k' : 'under' + lim}).pdf`, bytes, type: 'application/pdf' };
         quote = { items: ci.items, total: ci.total, valid: '' };
         authorization = { t: now, number, name: pdf.name, by: who.email, noApproval: true, limit: lim, total: ci.total, start, days, drive: null, driveError: null };
       } else if (ev && ev.quote) {
         const ci = cleanItems(ev.quote.items); if (!ci) return fail('Bad quote');
         const valid = /^\d{4}-\d{2}-\d{2}$/.test(ev.quote.valid || '') ? ev.quote.valid : '';
         quote = { items: ci.items, total: ci.total, valid };
-        const bytes = buildQuotePdf({ tail: o.tail, owner: ac.owner, date: fmtDay(day), valid: valid && fmtDay(valid), description: String(ev.desc || '').slice(0, 4000), items: ci.items, total: ci.total,
-          fmt: fmt2, windows: withOpts ? ev.options.slice(0, 5).map(op => String(op.label).slice(0, 40) + (op.sub ? ': ' + String(op.sub).slice(0, 120) : '')) : [] });
-        pdf = { name: `${o.tail} Quote ${day} ($${ci.total.toFixed(2)}).pdf`, bytes, type: 'application/pdf' };
       }
       const atts = (pdf ? [pdf] : []).concat(files);
       if (atts.length) body += '\n\nAttached: ' + atts.map(x => x.name).join(', ');
@@ -284,12 +286,13 @@ export default {
       const dd = await db.prepare('SELECT data FROM doc WHERE id=1').first();
       const ac = dd && (JSON.parse(dd.data).ac || []).find(a => a.tail === row.tail);
       const opt = (d.options || []).find(x => x.id === d.reply.choice), r = d.reply, now = Date.now();
-      const day = new Date(now).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }), number = 'WOA-' + row.tail + '-' + day.replace(/-/g, '') + '-' + o.eventId.replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toUpperCase();
+      const day = new Date(now).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }), number = woNumber(row.tail, o.wo);
+      if (!number) return fail('Reload the portal page, then try again.');
       const bytes = buildAuthorizationPdf({ number, tail: row.tail, owner: ac && ac.owner, date: new Date(day + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', dateStyle: 'long' }),
         window: opt ? opt.label + (opt.sub ? ': ' + opt.sub : '') : '', description: String(d.desc || '').slice(0, 4000), items: d.quote.items, total: d.quote.total,
         fmt: n => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), signer: r.signer,
         signLines: ['Signed electronically by ' + r.signer + ' on ' + etTime(r.t), 'IP address: ' + (r.ip || 'unknown'), 'Approval reference: ' + o.eventId + '-' + String(r.hash || '').slice(0, 12), 'The typed name is the owner\'s electronic signature.'] });
-      const name = `${row.tail} Work Order Authorization ${day}.pdf`;
+      const name = `${number} Work Order Authorization ${day}.pdf`;
       let drive; try { drive = await fileToDrive(env, await googleToken(env), row.tail, name, bytes); } catch (e) { return fail('Could not file it in Drive: ' + e.message, 502); }
       d.authorization = { t: now, number, name, drive, by: who.email };
       const up = await db.prepare('UPDATE events SET data=? WHERE id=? AND data=?').bind(JSON.stringify(d), o.eventId, row.data).run();
