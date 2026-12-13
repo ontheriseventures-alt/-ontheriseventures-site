@@ -42,8 +42,9 @@ iframes a localStorage-only copy (`/experimenting/app.html`). The PIN is client-
    Michael hasn't said whether he wants the portal-created `OTRV Aircraft` folder or an existing Drive/Shared Drive folder: ask.
    The authorization layout is a placeholder; he will supply the real template later.
    Also added: vendor-file uploads (attached + filed in Drive), "Authorize work" under the no-approval limit (auto-approved notice, optional owner approve link),
-   server writes every log row at send time, `SENDER_EMAIL` secret overrides `FROM_EMAIL`. Michael wants a test Gmail account as the sender: set it with
-   `wrangler secret put SENDER_EMAIL` and authorize OAuth as that same account. DO NOT write that address into any committed file or the page (he asked for this; repo is public).
+   server writes every log row at send time, optional `SENDER_EMAIL` secret overrides `FROM_EMAIL`.
+   Decision (2026-12-13): Michael is sending from ontheriseventures@gmail.com (the default `FROM_EMAIL`), so `SENDER_EMAIL` is not needed.
+   Authorize the Google OAuth step signed in as that same account. The portal page deliberately shows no sender address.
 5. Ideas he asked about or implied: owner login view (owners see their own aircraft history, work orders,
    invoices, budget; email sign-in links), invoice and quote PDFs stored in Google Drive, 2027 budget quarters,
    an "add aircraft" form, more than one owner per aircraft.
