@@ -1,0 +1,8 @@
+# Local testing only. Copy to .dev.vars. Never set ENVIRONMENT in production.
+ENVIRONMENT=dev
+GOOGLE_CLIENT_ID=x
+GOOGLE_CLIENT_SECRET=x
+GOOGLE_REFRESH_TOKEN=x
+REPLY_SECRET=dev-only-secret
+GMAIL_API_BASE=http://localhost:8799
+GOOGLE_TOKEN_URL=http://localhost:8799/token

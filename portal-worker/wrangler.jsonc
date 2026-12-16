@@ -1,0 +1,21 @@
+{
+  // Owner communications portal: static app + API + D1 + Gmail send.
+  "name": "otrv-portal",
+  "main": "src/index.js",
+  "compatibility_date": "2025-09-01",
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/r/*"] },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "otrv-portal", "database_id": "REPLACE_WITH_D1_DATABASE_ID" }
+  ],
+  "routes": [{ "pattern": "portal.ontheriseventures.com", "custom_domain": true }],
+  "vars": {
+    "FROM_EMAIL": "ontheriseventures@gmail.com",
+    "FROM_NAME": "On The Rise Ventures",
+    "NOTIFY_EMAIL": "ontheriseventures@gmail.com",
+    // Fill these in after creating the Cloudflare Access app (see README step 6).
+    // The API refuses every request until all three are set.
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": "",
+    "ADMIN_EMAILS": ""
+  }
+}
